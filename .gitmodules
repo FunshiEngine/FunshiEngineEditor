@@ -1,0 +1,4 @@
+[submodule "third_party/FunshiEngineCore"]
+	path = third_party/FunshiEngineCore
+	url = https://github.com/FunshiEngine/FunshiEngineCore.git
+	branch = feature/segmentacion-core
