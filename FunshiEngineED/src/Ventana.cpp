@@ -68,7 +68,7 @@ std::string ubicarLogoVentana() {
     if (!exeDir.empty()) {
         carpetas.push_back(exeDir + "Imagenes/");
         carpetas.push_back(exeDir + "../Imagenes/");
-        carpetas.push_back(exeDir + "../FunshiEngineGL/Imagenes/");
+        carpetas.push_back(exeDir + "../FunshiEngineED/Imagenes/");
         carpetas.push_back(exeDir + "../../Imagenes/");
         carpetas.push_back(exeDir + "../../../Imagenes/");
     }

@@ -40,14 +40,14 @@
 #include <thread>
 #include <vector>
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Configuracion/Proyecto/ArchivoProyecto.h"
-#include "../FunshiEngineGL/src/Configuracion/EditorConfig.h"
-#include "../FunshiEngineGL/src/Configuracion/ProjectManager.h"
-#include "../FunshiEngineGL/src/Configuracion/ProjectPaths.h"
-#include "../FunshiEngineGL/src/Exportador/RutasExportacion.h"
-#include "../FunshiEngineGL/src/Configuracion/ProyectoInicial.h"
-#include "../FunshiEngineGL/src/Configuracion/Apariencia.h"
-#include "../FunshiEngineGL/src/Configuracion/RutasLog.h"
+#include "../FunshiEngineED/src/Configuracion/Proyecto/ArchivoProyecto.h"
+#include "../FunshiEngineED/src/Configuracion/EditorConfig.h"
+#include "../FunshiEngineED/src/Configuracion/ProjectManager.h"
+#include "../FunshiEngineED/src/Configuracion/ProjectPaths.h"
+#include "../FunshiEngineED/src/Exportador/RutasExportacion.h"
+#include "../FunshiEngineED/src/Configuracion/ProyectoInicial.h"
+#include "../FunshiEngineED/src/Configuracion/Apariencia.h"
+#include "../FunshiEngineED/src/Configuracion/RutasLog.h"
 
 namespace fs = std::filesystem;
 

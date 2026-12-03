@@ -39,13 +39,13 @@
 #include <string>
 #include <vector>
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Behaviour/Backends/ComandoCompilacionCpp.h"
-#include "../FunshiEngineGL/src/Behaviour/Backends/RutaCabecerasScript.h"
-#include "../FunshiEngineGL/src/Behaviour/Backends/ResolucionJdk.h"
-#include "../FunshiEngineGL/src/Behaviour/Backends/SondeoToolchain.h"
-#include "../FunshiEngineGL/src/Behaviour/IScriptBehaviour.h"
-#include "../FunshiEngineGL/src/Behaviour/ScriptAudioHandles.h"
-#include "../FunshiEngineGL/src/Input/InputScripts.h"
+#include "../FunshiEngineED/src/Behaviour/Backends/ComandoCompilacionCpp.h"
+#include "../FunshiEngineED/src/Behaviour/Backends/RutaCabecerasScript.h"
+#include "../FunshiEngineED/src/Behaviour/Backends/ResolucionJdk.h"
+#include "../FunshiEngineED/src/Behaviour/Backends/SondeoToolchain.h"
+#include "../FunshiEngineED/src/Behaviour/IScriptBehaviour.h"
+#include "../FunshiEngineED/src/Behaviour/ScriptAudioHandles.h"
+#include "../FunshiEngineED/src/Input/InputScripts.h"
 
 using namespace ReflejoScripts;
 

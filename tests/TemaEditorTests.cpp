@@ -32,8 +32,8 @@
 #include <cmath>
 #include <iostream>
 
-#include "../FunshiEngineGL/src/Configuracion/Apariencia.h"
-#include "../FunshiEngineGL/src/GUI/Tema/TemaEditor.h"
+#include "../FunshiEngineED/src/Configuracion/Apariencia.h"
+#include "../FunshiEngineED/src/GUI/Tema/TemaEditor.h"
 
 namespace {
 int total = 0;

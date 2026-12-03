@@ -65,9 +65,9 @@ inline std::string directorioEjecutable() {
 // Carpetas donde se buscan los assets de imagen, en orden de prioridad:
 //  1) Relativas al directorio del ejecutable (determinista): los vectores de
 //     build suelen quedar junto al binario o un nivel arriba (build/ ->
-//     ../Imagenes, build-java/ -> ../FunshiEngineGL/Imagenes) y en la CI el
+//     ../Imagenes, build-java/ -> ../FunshiEngineED/Imagenes) y en la CI el
 //     build vive en la raiz del repositorio con las fuentes un nivel mas
-//     abajo (build/Release/ -> ../../FunshiEngineGL/Imagenes).
+//     abajo (build/Release/ -> ../../FunshiEngineED/Imagenes).
 //  2) Relativas al directorio de trabajo (fallback historico).
 inline std::vector<std::string> carpetasImagenes() {
     std::vector<std::string> carpetas;
@@ -75,19 +75,19 @@ inline std::vector<std::string> carpetasImagenes() {
     if (!exeDir.empty()) {
         carpetas.push_back(exeDir + "Imagenes/");
         carpetas.push_back(exeDir + "../Imagenes/");
-        carpetas.push_back(exeDir + "../FunshiEngineGL/Imagenes/");
+        carpetas.push_back(exeDir + "../FunshiEngineED/Imagenes/");
         carpetas.push_back(exeDir + "../../Imagenes/");
-        carpetas.push_back(exeDir + "../../FunshiEngineGL/Imagenes/");
+        carpetas.push_back(exeDir + "../../FunshiEngineED/Imagenes/");
         carpetas.push_back(exeDir + "../../../Imagenes/");
-        carpetas.push_back(exeDir + "../../../FunshiEngineGL/Imagenes/");
+        carpetas.push_back(exeDir + "../../../FunshiEngineED/Imagenes/");
     }
     carpetas.emplace_back("Imagenes/");
     carpetas.emplace_back("../Imagenes/");
-    carpetas.emplace_back("../FunshiEngineGL/Imagenes/");
+    carpetas.emplace_back("../FunshiEngineED/Imagenes/");
     carpetas.emplace_back("../../Imagenes/");
-    carpetas.emplace_back("../../FunshiEngineGL/Imagenes/");
+    carpetas.emplace_back("../../FunshiEngineED/Imagenes/");
     carpetas.emplace_back("../../../Imagenes/");
-    carpetas.emplace_back("../../../FunshiEngineGL/Imagenes/");
+    carpetas.emplace_back("../../../FunshiEngineED/Imagenes/");
     return carpetas;
 }
 

@@ -56,12 +56,12 @@
 #include <thread>
 #include <vector>
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/FileManager/FileManager.h"
-#include "../FunshiEngineGL/src/FileManager/FileSystemWatcher.h"
-#include "../FunshiEngineGL/src/GUI/FileManagerGUI/CrearCarpeta.h"
-#include "../FunshiEngineGL/src/GUI/FileManagerGUI/RenombrarElemento.h"
-#include "../FunshiEngineGL/src/GUI/FileManagerGUI/SoltarEnCarpeta.h"
-#include "../FunshiEngineGL/src/GUI/ObjetosGUI/Skybox/SelectorArchivoCubemap.h"
+#include "../FunshiEngineED/src/FileManager/FileManager.h"
+#include "../FunshiEngineED/src/FileManager/FileSystemWatcher.h"
+#include "../FunshiEngineED/src/GUI/FileManagerGUI/CrearCarpeta.h"
+#include "../FunshiEngineED/src/GUI/FileManagerGUI/RenombrarElemento.h"
+#include "../FunshiEngineED/src/GUI/FileManagerGUI/SoltarEnCarpeta.h"
+#include "../FunshiEngineED/src/GUI/ObjetosGUI/Skybox/SelectorArchivoCubemap.h"
 
 namespace fs = std::filesystem;
 

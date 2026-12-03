@@ -34,17 +34,17 @@
 #include <memory>
 #include <string>
 
-#include "../FunshiEngineGL/src/Objetos/Componentes/Juego2D/Animador2D.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Nucleo/CatalogoComponentes.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Escena/CameraComponent.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Colliders/EsfereCollider.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Nucleo/ComponentFactory.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/RigidBody/RigidBody.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Sombras/Sombras.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Render/SpriteRenderer.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Escena/Transform.h"
-#include "../FunshiEngineGL/src/Objetos/GameObject.h"
-#include "../FunshiEngineGL/src/Objetos/GameObjectFactory.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Juego2D/Animador2D.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Nucleo/CatalogoComponentes.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Escena/CameraComponent.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Colliders/EsfereCollider.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Nucleo/ComponentFactory.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/RigidBody/RigidBody.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Sombras/Sombras.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Render/SpriteRenderer.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Escena/Transform.h"
+#include "../FunshiEngineED/src/Objetos/GameObject.h"
+#include "../FunshiEngineED/src/Objetos/GameObjectFactory.h"
 
 int total = 0;
 int fallos = 0;

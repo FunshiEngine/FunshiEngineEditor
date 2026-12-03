@@ -34,12 +34,12 @@
 #include <iostream>
 #include <string>
 
-#include "../FunshiEngineGL/src/Exportador/EstadoExportacion.h"
-#include "../FunshiEngineGL/src/Exportador/GameExporter.h"
-#include "../FunshiEngineGL/src/Exportador/ImportacionesPE.h"
-#include "../FunshiEngineGL/src/Exportador/PrecondicionesExportacion.h"
-#include "../FunshiEngineGL/src/GUI/Export/ExportDialog.h"
-#include "../FunshiEngineGL/src/GUI/SceneGUI/SceneMenuBarInterface.h"
+#include "../FunshiEngineED/src/Exportador/EstadoExportacion.h"
+#include "../FunshiEngineED/src/Exportador/GameExporter.h"
+#include "../FunshiEngineED/src/Exportador/ImportacionesPE.h"
+#include "../FunshiEngineED/src/Exportador/PrecondicionesExportacion.h"
+#include "../FunshiEngineED/src/GUI/Export/ExportDialog.h"
+#include "../FunshiEngineED/src/GUI/SceneGUI/SceneMenuBarInterface.h"
 
 int total = 0;
 int fallos = 0;

@@ -33,10 +33,10 @@
 #include <vector>
 #include <chrono>
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Behaviour/Backends/BackendJava.h"
-#include "../FunshiEngineGL/src/Behaviour/Backends/SondeoToolchain.h"
-#include "../FunshiEngineGL/src/Behaviour/Reflection/BehaviourReflection.h"
-#include "../FunshiEngineGL/src/Behaviour/ScriptRuntime.h"
+#include "../FunshiEngineED/src/Behaviour/Backends/BackendJava.h"
+#include "../FunshiEngineED/src/Behaviour/Backends/SondeoToolchain.h"
+#include "../FunshiEngineED/src/Behaviour/Reflection/BehaviourReflection.h"
+#include "../FunshiEngineED/src/Behaviour/ScriptRuntime.h"
 
 using namespace ReflejoScripts;
 

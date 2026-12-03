@@ -55,7 +55,7 @@ escupe texto a ninguna consola.
   ```
   [Desktop Entry]
   Name=FunshiEngineGL
-  Exec=/ruta/a/FunshiEngineGL/build/FunshiEngineGL
+  Exec=/ruta/a/FunshiEngineED/build/FunshiEngineGL
   Type=Application
   ```
 
@@ -74,7 +74,7 @@ grilla de iconos queda vacia, y la unica pista son las lineas `[IconosGUI]` del
 log. Por eso:
 
 ```bat
-cd FunshiEngineGL
+cd FunshiEngineED
 build\FunshiEngineGL.exe
 ```
 

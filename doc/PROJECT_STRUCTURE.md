@@ -30,12 +30,12 @@
   reload (`ScriptRuntime` + backends C++/Java) sobre `IScriptBehaviour`.
 - Estructuras de datos genéricas propias y jerarquía de excepciones.
 
-El punto de entrada del **editor** es `FunshiEngineGL/src/main.cpp`. El punto de
-entrada de los **juegos exportados** es `FunshiEngineGL/src/Runtime/main_juego.cpp`
+El punto de entrada del **editor** es `FunshiEngineED/src/main.cpp`. El punto de
+entrada de los **juegos exportados** es `FunshiEngineED/src/Runtime/main_juego.cpp`
 (sin código del editor: GUIManager, MenuGUI, paneles). La configuración de compilación
-está en `FunshiEngineGL/CMakeLists.txt`, que es el único build soportado: CMake
+está en `FunshiEngineED/CMakeLists.txt`, que es el único build soportado: CMake
 genera la solución de Visual Studio dentro del directorio de build que elijas
-(por ejemplo `FunshiEngineGL/build-win/FunshiEngineGL.sln`), así que no hay
+(por ejemplo `FunshiEngineED/build-win/FunshiEngineGL.sln`), así que no hay
 proyectos de Visual Studio mantenidos a mano en el repositorio. Las pruebas
 headless viven en `tests/` y el CI en
 `.github/workflows/ci.yml`.
@@ -95,7 +95,7 @@ archivos temporales de editor (`*.swp`, `*.swo`) y el contenido interno de las
 dependencias de terceros.
 
 ```text
-FunshiEngineGL/                          ← raíz del repo
+FunshiEngineED/                          ← raíz del repo
 ├── README.md                            ← visión general, build, ejecución y enlaces a la documentación
 ├── doc/                                 ← documentación del proyecto
 │   ├── PROJECT_STRUCTURE.md             ← este documento
@@ -165,7 +165,7 @@ FunshiEngineGL/                          ← raíz del repo
 │   ├── ModsTests.cpp                    ← núcleo del sistema de mods (semver, manifiesto, ZIP)
 │   ├── ModsTestPlugin.cpp               ← plugin binario de prueba que carga ModsTests
 │   └── TempPruebas.h                    ← carpeta temporal por prueba (limpieza al salir)
-└── FunshiEngineGL/                      ← proyecto CMake principal
+└── FunshiEngineED/                      ← proyecto CMake principal
     ├── CMakeLists.txt                   ← GLOB de fuentes, dependencias, sanitizers,
     │                                      pruebas (CTest), opción BUILD_ENGINE y la
     │                                      versión del producto (FUNSHI_VERSION, variable
@@ -1374,7 +1374,7 @@ el patrón Strategy + registro de los backends de audio y de scripts:
 | GLM | Matemáticas de Transform y cámaras (`GLM_ENABLE_EXPERIMENTAL`) | Usa `External/glm` si existe; si no, `find_package(glm)` del sistema |
 | nlohmann/json | `EditorConfig` (persistencia de configuración) | Vendoriado en `External/nlohmann` |
 | Dear ImGui | Interfaz del editor | Integrada en `src/ImGui/` |
-| ImGuizmo | Gizmos de transformación | Integrada en `FunshiEngineGL/ImGuizmo/` |
+| ImGuizmo | Gizmos de transformación | Integrada en `FunshiEngineED/ImGuizmo/` |
 | ncurses / X11 | Enlace en Linux | `find_package(Curses)` + X11/Xrandr/Xi |
 
 En Windows se enlazan además `opengl32` y `dbghelp` (stack traces de

@@ -46,9 +46,9 @@
 #include <vector>
 
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/FileManager/FileManager.h"
-#include "../FunshiEngineGL/src/FileManager/Portapapeles/PortapapelesParsers.h"
-#include "../FunshiEngineGL/src/GUI/FileManagerGUI/ImportarArchivos.h"
+#include "../FunshiEngineED/src/FileManager/FileManager.h"
+#include "../FunshiEngineED/src/FileManager/Portapapeles/PortapapelesParsers.h"
+#include "../FunshiEngineED/src/GUI/FileManagerGUI/ImportarArchivos.h"
 
 namespace fs = std::filesystem;
 

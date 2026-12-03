@@ -37,9 +37,9 @@
 #include <vector>
 
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Diagnosticos/RegistroDiagnosticos.h"
-#include "../FunshiEngineGL/src/Hilos/HiloActual.h"
-#include "../FunshiEngineGL/src/Hilos/MotorHilos.h"
+#include "../FunshiEngineED/src/Diagnosticos/RegistroDiagnosticos.h"
+#include "../FunshiEngineED/src/Hilos/HiloActual.h"
+#include "../FunshiEngineED/src/Hilos/MotorHilos.h"
 
 int total = 0;
 int fallos = 0;

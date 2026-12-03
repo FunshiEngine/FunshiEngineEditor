@@ -35,8 +35,8 @@
 #include <map>
 #include <string>
 #include <vector>
-#include "../FunshiEngineGL/src/Audio/GestorMusica.h"
-#include "../FunshiEngineGL/src/Audio/IMusicaBackend.h"
+#include "../FunshiEngineED/src/Audio/GestorMusica.h"
+#include "../FunshiEngineED/src/Audio/IMusicaBackend.h"
 #define CHECK(cond, msg)                                                       \
     do {                                                                       \
         ++total;                                                               \

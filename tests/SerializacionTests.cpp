@@ -35,10 +35,10 @@
 #include <vector>
 
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Herramientas/LimitesSerializacion.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Audio/AudioSource.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Audio/Musica.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Scripting/Script.h"
+#include "../FunshiEngineED/src/Herramientas/LimitesSerializacion.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Audio/AudioSource.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Audio/Musica.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Scripting/Script.h"
 
 namespace fs = std::filesystem;
 

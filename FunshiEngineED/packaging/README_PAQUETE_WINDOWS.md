@@ -27,7 +27,7 @@ packaging/
 ## Hacer el instalador
 
 ```bat
-cd FunshiEngineGL\packaging
+cd FunshiEngineED\packaging
 HacerInstalador.bat            REM build + dist + setup.exe
 ```
 
@@ -52,7 +52,7 @@ Pasos que ejecuta:
 ## Que instala el setup.exe
 
 - Programa, DLL y carpetas en
-  `%LOCALAPPDATA%\Programs\FunshiEngineGL\` (la carpeta de programas del
+  `%LOCALAPPDATA%\Programs\FunshiEngineED\` (la carpeta de programas del
   usuario).
 - Iconos de menú inicio y escritorio, que inician en la carpeta de la app para
   que `IconosGUI` encuentre sus imágenes y los scripts en C++ sus cabeceras.
@@ -83,7 +83,7 @@ carpeta original sin escribir (migración de `ProjectPaths`).
 Toda escritura cuelga de una sola raíz, la que resuelve
 `ProjectPaths::directorioBase()`: `{app}\FunshiEngine-DATA` (junto al ejecutable) si
 ahí se puede escribir, y si no la carpeta de datos del usuario
-(`%APPDATA%\FunshiEngineGL\FunshiEngine-DATA`). El motor elige la raíz probando de
+(`%APPDATA%\FunshiEngineED\FunshiEngine-DATA`). El motor elige la raíz probando de
 verdad si puede escribir, no suponiendo dónde está.
 
 Con la instalación por usuario lo normal es el primer caso, porque
@@ -104,11 +104,11 @@ escenas.
 ## Versionar para demo/alpha/beta
 
 La versión del producto tiene una sola fuente: `FUNSHI_VERSION` en
-`FunshiEngineGL/CMakeLists.txt`. De ahí salen la versión del proyecto y el
+`FunshiEngineED/CMakeLists.txt`. De ahí salen la versión del proyecto y el
 recurso `VERSIONINFO` del `.exe`. Se puede cambiar sin tocar el archivo:
 
 ```bash
-cmake -B build -S FunshiEngineGL -DFUNSHI_VERSION=0.6.0
+cmake -B build -S FunshiEngineED -DFUNSHI_VERSION=0.6.0
 ```
 
 El `.iss` lleva su propio `MiVersion` para el nombre del instalador y el canal:

@@ -25,10 +25,10 @@
 #include <memory>
 #include <string>
 
-#include "../FunshiEngineGL/src/Assets/Imagenes/Image.h"
-#include "../FunshiEngineGL/src/Assets/Imagenes/StbImageLoader.h"
-#include "../FunshiEngineGL/src/Assets/Imagenes/TextureException.h"
-#include "../FunshiEngineGL/src/Assets/Imagenes/TextureManager.h"
+#include "../FunshiEngineED/src/Assets/Imagenes/Image.h"
+#include "../FunshiEngineED/src/Assets/Imagenes/StbImageLoader.h"
+#include "../FunshiEngineED/src/Assets/Imagenes/TextureException.h"
+#include "../FunshiEngineED/src/Assets/Imagenes/TextureManager.h"
 
 namespace {
 int total = 0;

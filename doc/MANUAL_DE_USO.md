@@ -13,7 +13,7 @@ por arrastre y escribir scripts con la API exacta que expone el motor.
 > Documentacion complementaria: [README.md](../README.md) (caracteristicas y
 > compilacion), [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) (arquitectura),
 > [CAMARAS_VISTAS_PREVIAS.md](CAMARAS_VISTAS_PREVIAS.md) (camaras) y
-> [FunshiEngineGL/DOCUMENTACION.md](FunshiEngineGL/DOCUMENTACION.md) (notas
+> [FunshiEngineED/DOCUMENTACION.md](FunshiEngineED/DOCUMENTACION.md) (notas
 > internas de arquitectura).
 
 ## Contenido
@@ -56,9 +56,9 @@ actualizar el driver. El requisito real es GLSL 330, que es lo que imponen los
 shaders del engine.
 
 ```bash
-cmake -S FunshiEngineGL -B FunshiEngineGL/build
-cmake --build FunshiEngineGL/build -j$(nproc)
-./FunshiEngineGL/build/FunshiEngineGL
+cmake -S FunshiEngineED -B FunshiEngineED/build
+cmake --build FunshiEngineED/build -j$(nproc)
+./FunshiEngineED/build/FunshiEngineGL
 ```
 
 **Primeros pasos:**
@@ -91,9 +91,9 @@ Al crear un proyecto, el motor genera la estructura bajo
 > administrador). Si el motor está en una carpeta donde no puede escribir —una
 > copia en `Program Files`, una carpeta montada en solo lectura, el motor
 > lanzado como administrador—, usa en su lugar
-> `%APPDATA%\FunshiEngineGL\FunshiEngine-DATA` (Windows) o
-> `$XDG_DATA_HOME/FunshiEngineGL/FunshiEngine-DATA`, con respaldo en
-> `~/.local/share/FunshiEngineGL/FunshiEngine-DATA` (Linux y macOS). La ruta
+> `%APPDATA%\FunshiEngineED\FunshiEngine-DATA` (Windows) o
+> `$XDG_DATA_HOME/FunshiEngineED/FunshiEngine-DATA`, con respaldo en
+> `~/.local/share/FunshiEngineED/FunshiEngine-DATA` (Linux y macOS). La ruta
 > efectiva se imprime por consola al arrancar y la migración de la carpeta
 > anterior, si había algo, se avisa en la barra de estado. Los proyectos que
 > migran siguen funcionando: las rutas de assets se guardan relativas al
@@ -103,7 +103,7 @@ Al crear un proyecto, el motor genera la estructura bajo
 > vive también en esa carpeta de datos, de modo que se escribe aunque el motor
 > esté en una carpeta de la que no se pueda escribir. Si esa carpeta tampoco
 > admite escritura, el motor cae a la carpeta temporal del sistema
-> (`%TEMP%\FunshiEngineGL\logs` o `/tmp/FunshiEngineGL/logs`), y solo si las tres
+> (`%TEMP%\FunshiEngineED\logs` o `/tmp/FunshiEngineED/logs`), y solo si las tres
 > opciones fallan se queda sin archivo de log y escribe en la consola.
 
 ```
@@ -1948,7 +1948,7 @@ la **CLI** (`FunshiEngineCLI`), que es un **proyecto aparte**: el motor
 publica la API y la CLI la usa; no hay ningun ejecutable de linea de comandos
 dentro de este repositorio.
 
-El contrato vive en `FunshiEngineGL/src/Inspeccion/`:
+El contrato vive en `FunshiEngineED/src/Inspeccion/`:
 
 | Archivo | Que aporta |
 |---|---|

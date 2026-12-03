@@ -25,8 +25,8 @@ They are NOT covered by the Apache License 2.0 above. See
 THIRD_PARTY_NOTICES.md for the full list, licensing terms and attribution:
 
   - Dear ImGui (src/ImGui/)
-  - ImGuizmo (FunshiEngineGL/ImGuizmo/)
-  - nlohmann/json (FunshiEngineGL/External/nlohmann/)
-  - stb_image (FunshiEngineGL/src/Herramientas/IconosGUI/stb_image.h)
-  - miniaudio (FunshiEngineGL/src/Audio/miniaudio.h)
+  - ImGuizmo (FunshiEngineED/ImGuizmo/)
+  - nlohmann/json (FunshiEngineED/External/nlohmann/)
+  - stb_image (FunshiEngineED/src/Herramientas/IconosGUI/stb_image.h)
+  - miniaudio (FunshiEngineED/src/Audio/miniaudio.h)
   - OpenGL Mathematics - GLM (system dependency; vendored fallback if present)

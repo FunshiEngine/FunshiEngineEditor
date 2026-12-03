@@ -35,14 +35,14 @@
 #include <string>
 #include <vector>
 
-#include "../FunshiEngineGL/src/ExcepcionesCPP/Throwable.h"
-#include "../FunshiEngineGL/src/Estructuras/ListasEnlazadas/ListasConPrioridad/PriorityListaDE.h"
-#include "../FunshiEngineGL/src/Estructuras/ListasEnlazadas/ListasDoblementeEnlazada/ListaDE.h"
-#include "../FunshiEngineGL/src/Estructuras/MetodosDeOrdenamiento/ListMergeSort.h"
-#include "../FunshiEngineGL/src/Estructuras/Trees/ArbolesEnlazados/ArbolBinarioEnlazado.h"
-#include "../FunshiEngineGL/src/Estructuras/Trees/ArbolesEnlazados/ArbolEnlazado.h"
-#include "../FunshiEngineGL/src/Estructuras/Trees/Heap/MaxHeap.h"
-#include "../FunshiEngineGL/src/Estructuras/Trees/Heap/MinHeap.h"
+#include "../FunshiEngineED/src/ExcepcionesCPP/Throwable.h"
+#include "../FunshiEngineED/src/Estructuras/ListasEnlazadas/ListasConPrioridad/PriorityListaDE.h"
+#include "../FunshiEngineED/src/Estructuras/ListasEnlazadas/ListasDoblementeEnlazada/ListaDE.h"
+#include "../FunshiEngineED/src/Estructuras/MetodosDeOrdenamiento/ListMergeSort.h"
+#include "../FunshiEngineED/src/Estructuras/Trees/ArbolesEnlazados/ArbolBinarioEnlazado.h"
+#include "../FunshiEngineED/src/Estructuras/Trees/ArbolesEnlazados/ArbolEnlazado.h"
+#include "../FunshiEngineED/src/Estructuras/Trees/Heap/MaxHeap.h"
+#include "../FunshiEngineED/src/Estructuras/Trees/Heap/MinHeap.h"
 
 namespace {
 

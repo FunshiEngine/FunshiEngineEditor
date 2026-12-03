@@ -16,7 +16,7 @@
 
     SPDX-License-Identifier: Apache-2.0
 */
-#include "../FunshiEngineGL/src/Terminal/TerminalEmulator.h"
+#include "../FunshiEngineED/src/Terminal/TerminalEmulator.h"
 
 #include <iostream>
 

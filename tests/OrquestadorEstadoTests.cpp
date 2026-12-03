@@ -26,9 +26,9 @@
 
 #include <iostream>
 
-#include "../FunshiEngineGL/src/Input/AtajosEditor.h"
-#include "../FunshiEngineGL/src/States/ApplicationStateMachine.h"
-#include "../FunshiEngineGL/src/States/OrquestadorEstadoGUI.h"
+#include "../FunshiEngineED/src/Input/AtajosEditor.h"
+#include "../FunshiEngineED/src/States/ApplicationStateMachine.h"
+#include "../FunshiEngineED/src/States/OrquestadorEstadoGUI.h"
 
 namespace {
 int total = 0;

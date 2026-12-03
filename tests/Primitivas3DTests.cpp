@@ -31,8 +31,8 @@
 #include <iostream>
 #include <string>
 
-#include "../FunshiEngineGL/src/Assets/Mallas/Mesh.h"
-#include "../FunshiEngineGL/src/Assets/Mallas/Primitivas3D.h"
+#include "../FunshiEngineED/src/Assets/Mallas/Mesh.h"
+#include "../FunshiEngineED/src/Assets/Mallas/Primitivas3D.h"
 
 int total = 0;
 int fallos = 0;

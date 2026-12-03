@@ -23,7 +23,7 @@
 #include <iostream>
 #include <string>
 
-#include "../FunshiEngineGL/src/Events/EditorEventBus.h"
+#include "../FunshiEngineED/src/Events/EditorEventBus.h"
 
 namespace {
 int total = 0;

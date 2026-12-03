@@ -35,8 +35,8 @@
 #include <iostream>
 #include <string>
 
-#include "../FunshiEngineGL/src/Assets/Mallas/AssimpMeshLoader.h"
-#include "../FunshiEngineGL/src/Assets/Mallas/Mesh.h"
+#include "../FunshiEngineED/src/Assets/Mallas/AssimpMeshLoader.h"
+#include "../FunshiEngineED/src/Assets/Mallas/Mesh.h"
 #include "../tests/TempPruebas.h"
 
 int total = 0;

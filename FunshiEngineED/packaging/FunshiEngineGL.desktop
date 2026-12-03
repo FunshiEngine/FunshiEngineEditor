@@ -2,8 +2,8 @@
 # FunshiEngineGL - lanzador de escritorio (Linux).
 # Copiar a ~/.local/share/applications/FunshiEngineGL.desktop y ajustar las
 # rutas al lugar donde se instalo el motor. En un instalador IFW por defecto:
-#   Exec=/home/USUARIO/Desktop/FunshiEngineGL/FunshiEngineGL
-#   Icon=/home/USUARIO/Desktop/FunshiEngineGL/Imagenes/logo_256.png
+#   Exec=/home/USUARIO/Desktop/FunshiEngineED/FunshiEngineGL
+#   Icon=/home/USUARIO/Desktop/FunshiEngineED/Imagenes/logo_256.png
 # Para que el doble clic sobre un .fnep abra el proyecto, correr
 # packaging/instalar_asociacion_linux.sh <RUTA_INSTALACION> (instala este
 # lanzador y el tipo MIME de los .fnep para el usuario actual).

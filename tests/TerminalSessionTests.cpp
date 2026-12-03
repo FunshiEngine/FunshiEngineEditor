@@ -27,7 +27,7 @@
 // marca aparece o vence un deadline, para que la suite nunca se cuelgue. Si
 // ConPTY no esta disponible el test sale con 77 (ctest lo reporta como skip).
 
-#include "../FunshiEngineGL/src/Terminal/TerminalSession.h"
+#include "../FunshiEngineED/src/Terminal/TerminalSession.h"
 
 #include "TempPruebas.h"
 

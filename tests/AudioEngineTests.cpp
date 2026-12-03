@@ -45,9 +45,9 @@
 #include <string>
 #include <vector>
 
-#include "../FunshiEngineGL/src/Audio/AudioEngine.h"
-#include "../FunshiEngineGL/src/Audio/IAudioBackend.h"
-#include "../FunshiEngineGL/src/Audio/IMusicaBackend.h"
+#include "../FunshiEngineED/src/Audio/AudioEngine.h"
+#include "../FunshiEngineED/src/Audio/IAudioBackend.h"
+#include "../FunshiEngineED/src/Audio/IMusicaBackend.h"
 #include "TempPruebas.h"
 
 namespace {

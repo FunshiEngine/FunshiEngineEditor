@@ -26,7 +26,7 @@
 #include <iostream>
 #include <string>
 
-#include "../FunshiEngineGL/src/Objetos/Componentes/Efectos/EmisorParticulas.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Efectos/EmisorParticulas.h"
 #include "TempPruebas.h"
 
 namespace {

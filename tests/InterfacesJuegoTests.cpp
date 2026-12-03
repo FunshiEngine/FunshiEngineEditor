@@ -34,12 +34,12 @@
 #include <string>
 #include <vector>
 
-#include "../FunshiEngineGL/src/Estructuras/ListasEnlazadas/ListasDoblementeEnlazada/ListaDE.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Interfaz/InterfaceComponent.h"
-#include "../FunshiEngineGL/src/Objetos/GameObject.h"
-#include "../FunshiEngineGL/src/Objetos/GameObjectFactory.h"
-#include "../FunshiEngineGL/src/Scenes/Juego/InterfacesJuego.h"
-#include "../FunshiEngineGL/src/WebUI/ColocacionInterfaz.h"
+#include "../FunshiEngineED/src/Estructuras/ListasEnlazadas/ListasDoblementeEnlazada/ListaDE.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Interfaz/InterfaceComponent.h"
+#include "../FunshiEngineED/src/Objetos/GameObject.h"
+#include "../FunshiEngineED/src/Objetos/GameObjectFactory.h"
+#include "../FunshiEngineED/src/Scenes/Juego/InterfacesJuego.h"
+#include "../FunshiEngineED/src/WebUI/ColocacionInterfaz.h"
 
 int total = 0;
 int fallos = 0;

@@ -23,8 +23,8 @@
 #include <iostream>
 #include <string>
 
-#include "../FunshiEngineGL/src/GUI/MenusGUI/MenuModel.h"
-#include "../FunshiEngineGL/src/Localizacion/Localizacion.h"
+#include "../FunshiEngineED/src/GUI/MenusGUI/MenuModel.h"
+#include "../FunshiEngineED/src/Localizacion/Localizacion.h"
 
 using Localizacion::Texto;
 

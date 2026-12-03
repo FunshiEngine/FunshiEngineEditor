@@ -36,12 +36,12 @@
 #include <string>
 #include <vector>
 
-#include "../FunshiEngineGL/src/Objetos/Componentes/Render/IMaterial.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Render/Material.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Render/Materiales.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Render/ResolvedorMateriales.h"
-#include "../FunshiEngineGL/src/Objetos/GameObject.h"
-#include "../FunshiEngineGL/src/Objetos/GameObjectFactory.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Render/IMaterial.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Render/Material.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Render/Materiales.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Render/ResolvedorMateriales.h"
+#include "../FunshiEngineED/src/Objetos/GameObject.h"
+#include "../FunshiEngineED/src/Objetos/GameObjectFactory.h"
 #include "../tests/TempPruebas.h"
 
 int total = 0;

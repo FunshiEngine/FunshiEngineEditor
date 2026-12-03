@@ -40,15 +40,15 @@
 #include <miniz/miniz.h>
 #include "TempPruebas.h"
 #include "RutasPluginsMods.h"
-#include "../FunshiEngineGL/src/Configuracion/ProjectPaths.h"
-#include "../FunshiEngineGL/src/Diagnosticos/RegistroDiagnosticos.h"
-#include "../FunshiEngineGL/src/Mods/Carga/CargadorMods.h"
-#include "../FunshiEngineGL/src/Mods/Carga/GestorMods.h"
-#include "../FunshiEngineGL/src/Mods/Formato/LectorZip.h"
-#include "../FunshiEngineGL/src/Mods/Formato/ManifiestoMod.h"
-#include "../FunshiEngineGL/src/Mods/Formato/ModVersion.h"
-#include "../FunshiEngineGL/src/Mods/Api/RegistroPanelesMods.h"
-#include "../FunshiEngineGL/src/Mods/Api/ServiciosMods.h"
+#include "../FunshiEngineED/src/Configuracion/ProjectPaths.h"
+#include "../FunshiEngineED/src/Diagnosticos/RegistroDiagnosticos.h"
+#include "../FunshiEngineED/src/Mods/Carga/CargadorMods.h"
+#include "../FunshiEngineED/src/Mods/Carga/GestorMods.h"
+#include "../FunshiEngineED/src/Mods/Formato/LectorZip.h"
+#include "../FunshiEngineED/src/Mods/Formato/ManifiestoMod.h"
+#include "../FunshiEngineED/src/Mods/Formato/ModVersion.h"
+#include "../FunshiEngineED/src/Mods/Api/RegistroPanelesMods.h"
+#include "../FunshiEngineED/src/Mods/Api/ServiciosMods.h"
 
 namespace fs = std::filesystem;
 

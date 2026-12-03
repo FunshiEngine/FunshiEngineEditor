@@ -112,20 +112,20 @@ recorrer(destFolder); // Ahora SÍ re-lee porque cache inválido
 | **R15 — El separador nativo manda al comparar rutas** | Quien arma una ruta con `std::filesystem` (o con `PATH_SEP`) produce el separador de su plataforma: en Windows, `base / "logs"` es `\logs`, no `/logs`. Un test que compare contra un literal con `/` solo pasa en Linux; comparar contra `(fs::path(base) / ...).string()` o rehacer el cálculo con la misma herramienta que el código bajo prueba | `tests/EditorConfigTests.cpp` (bloque `RutasLog::candidatas` y `relativizarRuta`) |
 | **R16 — La resolución del `mtime` depende del toolchain, no del FS** | NTFS registra el mtime con 100ns, pero la lectura de `std::filesystem::last_write_time` en el CRT de MinGW viene de `stat` (1 segundo) y su setter no aplica sobre directorios: una creación dentro del mismo segundo que la marca guardada no es observable ahi, mientras que con MSVC (FILETIME) si lo es. Quien compare mtimes para decidir (polling, invalidación de cache, hot reload) no debe depender de subsegundos, y un test que ejercite esa comparación debe hacer el cambio visible en ambas granularidades o constatar la limitación | `FileSystemWatcher` (fallback de polling), `tests/FileManagerTests.cpp` (bloque polling) |
 | **R17 — Tu binario también es el subproceso** | Un motor multiproceso (CEF) relanza el **mismo ejecutable** con `--type=...`: `CefExecuteProcess` debe correr al comienzo de `main`, antes de log/ventana/GL; devuelve -1 cuando el proceso no es subproceso y el motor sigue. Si no se corta ahí, el subproceso arranca la inicialización completa del motor en paralelo al proceso principal | `WebUIRuntime::ejecutarSubproceso` en `main.cpp` y `main_juego.cpp` (ver §13.4) |
-| **R18 — Generar por configuración lo que depende de la configuración** | Un generador multi-config (Visual Studio, Ninja Multi-Config) evalúa lo generado una vez por configuración: lo que dependa de la configuración (la ruta de un binario, `$<TARGET_FILE:...>`) no puede vivir en un único archivo compartido, o CMake aborta con `Evaluation file to be written multiple times with different content`. El archivo va a `.../$<CONFIG>/...` y el include del consumidor a la carpeta de su configuración | `FunshiEngineGL/CMakeLists.txt` (cabecera generada de los plugins de prueba; ver §14.4) |
-| **R19 — Declarar cada tipo con el mismo class-key en la definición y en la declaración adelantada** | MSVC mete el class-key (`class`/`struct`) en el nombre del símbolo: si un header adelanta el tipo con un key y otro lo define con el otro, la definición y la referencia se llaman distinto y el enlazado falla con LNK2019 aunque el código sea idéntico (GCC y Clang lo ignoran). La declaración adelantada copia el key de la definición y el aviso que lo anticipa (C4099 en MSVC, `-Wmismatched-tags` en GCC y Clang) se convierte en error | `FunshiEngineGL/src/Rendering/MeshRenderer.h`, `FunshiEngineGL/src/Rendering/DibujoModelo.h` (ver §15.4) |
-| **R21 — Identificar por el tipo propio de la biblioteca, no por RTTI** | Una biblioteca compilada sin información de tipos (`/GR-` en MSVC) emite sus tablas de métodos virtuales sin puntero a typeinfo: el `dynamic_cast` lee ese puntero y el proceso aborta con un *access violation* dentro de `__RTDynamicCast`. El paquete de Bullet de vcpkg se compila así a propósito (la feature `rtti` está invertida). Para reconocer una clase hay que usar la API propia de la biblioteca (en Bullet, el "shape type" que devuelve `getShapeType()`) y un `static_cast` tras la comprobación | `FunshiEngineGL/src/Objetos/Componentes/Colliders/TiposShapeBullet.h` (ver §17.4) |
-| **R22 — Acotar toda longitud leída del disco** | La longitud de un bloque la controla el archivo: usarla tal cual como tamaño de reserva lanza `std::length_error` o agota la memoria, y las dos terminan en `std::terminate`. Toda longitud se acota con un máximo por tipo **y** se contrasta con el contenido que queda en el stream; un dato inválido corta la lectura con un error, nunca aborta | `FunshiEngineGL/src/Herramientas/LimitesSerializacion.h` (ver §18.4) |
-| **R23 — La etiqueta manda sobre el dato guardado** | Un `std::variant` solo admite una alternativa activa: si el tipo del campo cambió desde que se guardó, el valor guardado ya no se puede reinterpretar y leerlo lanza `std::bad_variant_access`. Al emparejar por nombre, si la etiqueta no coincide con la del campo, se usa el valor por defecto del campo | `FunshiEngineGL/src/Behaviour/Reflection/BehaviourReflection.cpp` (ver §19.4) |
-| **R24 — El avance del iterador va en la cláusula de incremento** | En un bucle sobre una lista enlazada, con el avance al final del cuerpo, un `continue` lo salta y el bucle gira sobre el mismo elemento para siempre. Con el avance en la cláusula de incremento del `for`, ninguna sentencia del cuerpo puede saltárselo | `FunshiEngineGL/src/Rendering/SceneRenderer.cpp` (ver §20.4) |
-| **R25 — La consulta de disponibilidad es el resultado de la carga** | Si la carga de punteros a funciones comprueba treinta funciones y la consulta de disponibilidad mira una sola, existe un estado en el que la carga falló y la consulta dice que todo está bien: el motor llama a un puntero nulo. La consulta devuelve el resultado de la carga | `FunshiEngineGL/src/Rendering/Backend/GLFuncs.h` (ver §21.4) |
-| **R26 — El frame arranca limpio** | Dibujar sobre el framebuffer sin limpiarlo color y profundidad supone que el driver dejó el buffer de profundidad en 1.0: no todos lo hacen. El test de profundidad descarta entonces todo lo que se dibuja y la ventana queda en negro, sin error ni aviso. Cada frame limpia color y profundidad con el color del perfil de apariencia, y el editor y el juego exportado usan el mismo helper | `FunshiEngineGL/src/Rendering/FondoEscena.h` (ver §22.4) |
-| **R27 — Lo que solo compila otra herramienta, compílalo también en el motor** | Una unidad de traducción que el build del motor excluye porque otra herramienta la compila (el exportador genera su propio proyecto) queda sin compilar en la suite y en la CI: sus errores solo aparecen cuando el usuario exporta, y solo en la plataforma que exporta. El motor la compila en un target propio, y la herramienta generada declara los flags que necesita en vez de heredar los del build de trabajo | `FunshiEngineGL/CMakeLists.txt` (target `runtime-compile-check`) y `FunshiEngineGL/src/Exportador/GameExporter.cpp` (ver §23.4) |
-| **R28 — El resultado de una operación se conserva y se muestra** | Si la interfaz decide qué dibujar con la bandera «en curso», el mensaje final (éxito o error) se dibuja solo mientras la operación corre: al terminar, la bandera se apaga, el formulario vuelve a aparecer y el usuario no ve ni el fallo ni la confirmation. El estado de la operación tiene fases explícitas (configuración → en curso → resultado) y la interfaz dibuja lo que la fase dice; el motivo de un rechazo previo queda en el estado, y los datos que la operación necesita llegan por **todos** los caminos que la pueden abrir | `FunshiEngineGL/src/Exportador/EstadoExportacion.h` (ver §24.4) |
-| **R29 — El cierre de dependencias es transitivo** | Si el ejecutable importa una biblioteca, y esa biblioteca importa otra, las dos tienen que estar junto al ejecutable: empaquetar solo las dependencias directas deja al proceso pidiendo al sistema librerías que no están | `FunshiEngineGL/src/Exportador/ImportacionesPE.h` (ver §25.4) |
-| **R30 — Cada operación que compila, con su directorio** | Un directorio de trabajo con nombre fijo lo vacía la segunda operación que compila mientras la primera sigue, y la primera falla con errores que no son de su código. El directorio se reserva de forma atómica y es de usar y tirar | `FunshiEngineGL/src/Exportador/GameExporter.cpp` (ver §26.4) |
-| **R31 — Un lector por plataforma detrás de un contrato** | El portapapeles de archivos del sistema no es texto: Windows publica un bloque `CF_HDROP` binario y Linux un `text/uri-list`. El dominio pide las rutas a un contrato y cada plataforma traduce su formato, con la traducción en funciones puras que se prueban sin portapapeles | `FunshiEngineGL/src/FileManager/PortapapelesParsers.h` (ver §27.4) |
-| **R32 — El sistema encola, la vista drena** | El drop de archivos lo entrega la biblioteca de ventanas en su bucle de eventos, fuera del frame: ahí la vista todavía no sabe qué carpeta está viendo. El servicio encola las rutas y la vista las drena en su frame, que es cuando conoce el destino | `FunshiEngineGL/src/FileManager/ReceptorDropGlfw.h` (ver §28.4) |
+| **R18 — Generar por configuración lo que depende de la configuración** | Un generador multi-config (Visual Studio, Ninja Multi-Config) evalúa lo generado una vez por configuración: lo que dependa de la configuración (la ruta de un binario, `$<TARGET_FILE:...>`) no puede vivir en un único archivo compartido, o CMake aborta con `Evaluation file to be written multiple times with different content`. El archivo va a `.../$<CONFIG>/...` y el include del consumidor a la carpeta de su configuración | `FunshiEngineED/CMakeLists.txt` (cabecera generada de los plugins de prueba; ver §14.4) |
+| **R19 — Declarar cada tipo con el mismo class-key en la definición y en la declaración adelantada** | MSVC mete el class-key (`class`/`struct`) en el nombre del símbolo: si un header adelanta el tipo con un key y otro lo define con el otro, la definición y la referencia se llaman distinto y el enlazado falla con LNK2019 aunque el código sea idéntico (GCC y Clang lo ignoran). La declaración adelantada copia el key de la definición y el aviso que lo anticipa (C4099 en MSVC, `-Wmismatched-tags` en GCC y Clang) se convierte en error | `FunshiEngineED/src/Rendering/MeshRenderer.h`, `FunshiEngineED/src/Rendering/DibujoModelo.h` (ver §15.4) |
+| **R21 — Identificar por el tipo propio de la biblioteca, no por RTTI** | Una biblioteca compilada sin información de tipos (`/GR-` en MSVC) emite sus tablas de métodos virtuales sin puntero a typeinfo: el `dynamic_cast` lee ese puntero y el proceso aborta con un *access violation* dentro de `__RTDynamicCast`. El paquete de Bullet de vcpkg se compila así a propósito (la feature `rtti` está invertida). Para reconocer una clase hay que usar la API propia de la biblioteca (en Bullet, el "shape type" que devuelve `getShapeType()`) y un `static_cast` tras la comprobación | `FunshiEngineED/src/Objetos/Componentes/Colliders/TiposShapeBullet.h` (ver §17.4) |
+| **R22 — Acotar toda longitud leída del disco** | La longitud de un bloque la controla el archivo: usarla tal cual como tamaño de reserva lanza `std::length_error` o agota la memoria, y las dos terminan en `std::terminate`. Toda longitud se acota con un máximo por tipo **y** se contrasta con el contenido que queda en el stream; un dato inválido corta la lectura con un error, nunca aborta | `FunshiEngineED/src/Herramientas/LimitesSerializacion.h` (ver §18.4) |
+| **R23 — La etiqueta manda sobre el dato guardado** | Un `std::variant` solo admite una alternativa activa: si el tipo del campo cambió desde que se guardó, el valor guardado ya no se puede reinterpretar y leerlo lanza `std::bad_variant_access`. Al emparejar por nombre, si la etiqueta no coincide con la del campo, se usa el valor por defecto del campo | `FunshiEngineED/src/Behaviour/Reflection/BehaviourReflection.cpp` (ver §19.4) |
+| **R24 — El avance del iterador va en la cláusula de incremento** | En un bucle sobre una lista enlazada, con el avance al final del cuerpo, un `continue` lo salta y el bucle gira sobre el mismo elemento para siempre. Con el avance en la cláusula de incremento del `for`, ninguna sentencia del cuerpo puede saltárselo | `FunshiEngineED/src/Rendering/SceneRenderer.cpp` (ver §20.4) |
+| **R25 — La consulta de disponibilidad es el resultado de la carga** | Si la carga de punteros a funciones comprueba treinta funciones y la consulta de disponibilidad mira una sola, existe un estado en el que la carga falló y la consulta dice que todo está bien: el motor llama a un puntero nulo. La consulta devuelve el resultado de la carga | `FunshiEngineED/src/Rendering/Backend/GLFuncs.h` (ver §21.4) |
+| **R26 — El frame arranca limpio** | Dibujar sobre el framebuffer sin limpiarlo color y profundidad supone que el driver dejó el buffer de profundidad en 1.0: no todos lo hacen. El test de profundidad descarta entonces todo lo que se dibuja y la ventana queda en negro, sin error ni aviso. Cada frame limpia color y profundidad con el color del perfil de apariencia, y el editor y el juego exportado usan el mismo helper | `FunshiEngineED/src/Rendering/FondoEscena.h` (ver §22.4) |
+| **R27 — Lo que solo compila otra herramienta, compílalo también en el motor** | Una unidad de traducción que el build del motor excluye porque otra herramienta la compila (el exportador genera su propio proyecto) queda sin compilar en la suite y en la CI: sus errores solo aparecen cuando el usuario exporta, y solo en la plataforma que exporta. El motor la compila en un target propio, y la herramienta generada declara los flags que necesita en vez de heredar los del build de trabajo | `FunshiEngineED/CMakeLists.txt` (target `runtime-compile-check`) y `FunshiEngineED/src/Exportador/GameExporter.cpp` (ver §23.4) |
+| **R28 — El resultado de una operación se conserva y se muestra** | Si la interfaz decide qué dibujar con la bandera «en curso», el mensaje final (éxito o error) se dibuja solo mientras la operación corre: al terminar, la bandera se apaga, el formulario vuelve a aparecer y el usuario no ve ni el fallo ni la confirmation. El estado de la operación tiene fases explícitas (configuración → en curso → resultado) y la interfaz dibuja lo que la fase dice; el motivo de un rechazo previo queda en el estado, y los datos que la operación necesita llegan por **todos** los caminos que la pueden abrir | `FunshiEngineED/src/Exportador/EstadoExportacion.h` (ver §24.4) |
+| **R29 — El cierre de dependencias es transitivo** | Si el ejecutable importa una biblioteca, y esa biblioteca importa otra, las dos tienen que estar junto al ejecutable: empaquetar solo las dependencias directas deja al proceso pidiendo al sistema librerías que no están | `FunshiEngineED/src/Exportador/ImportacionesPE.h` (ver §25.4) |
+| **R30 — Cada operación que compila, con su directorio** | Un directorio de trabajo con nombre fijo lo vacía la segunda operación que compila mientras la primera sigue, y la primera falla con errores que no son de su código. El directorio se reserva de forma atómica y es de usar y tirar | `FunshiEngineED/src/Exportador/GameExporter.cpp` (ver §26.4) |
+| **R31 — Un lector por plataforma detrás de un contrato** | El portapapeles de archivos del sistema no es texto: Windows publica un bloque `CF_HDROP` binario y Linux un `text/uri-list`. El dominio pide las rutas a un contrato y cada plataforma traduce su formato, con la traducción en funciones puras que se prueban sin portapapeles | `FunshiEngineED/src/FileManager/PortapapelesParsers.h` (ver §27.4) |
+| **R32 — El sistema encola, la vista drena** | El drop de archivos lo entrega la biblioteca de ventanas en su bucle de eventos, fuera del frame: ahí la vista todavía no sabe qué carpeta está viendo. El servicio encola las rutas y la vista las drena en su frame, que es cuando conoce el destino | `FunshiEngineED/src/FileManager/ReceptorDropGlfw.h` (ver §28.4) |
 
 ---
 
@@ -153,7 +153,7 @@ Windows combinado con un instalador que corre elevado y un ejecutable que no.
 
 El motor guardaba **todos** sus datos de usuario (proyectos, escenas,
 configuraciones, `imgui.ini`) en `<directorioEjecutable>/FunshiEngine-DATA`. Con el
-instalador de Windows eso resuelve a `C:\Program Files\FunshiEngineGL\FunshiEngine-DATA`,
+instalador de Windows eso resuelve a `C:\Program Files\FunshiEngineED\FunshiEngine-DATA`,
 donde el proceso **no puede escribir**.
 
 ### 6.2 Síntomas
@@ -400,7 +400,7 @@ responde `ERROR_INVALID_PARAMETER` (87).
 ### 8.3 Causa raíz
 
 La bandera falta en la llamada. Diagnóstico por reducción (sonda
-`FunshiEngineGL/sondas/sonda_bloque.cpp`): bloque vacío ✓ / `A` con
+`FunshiEngineED/sondas/sonda_bloque.cpp`): bloque vacío ✓ / `A` con
 bloque ✓ / sin bloque ✓ / `.NET` ✓ / copia literal ✗ / userenv ✗ /
 cualquier mapa ✗ → el único diferenciador era `dwCreationFlags=0`.
 
@@ -863,7 +863,7 @@ ImGui/GL. Los mismos cuatro puntos van en `main.cpp` (editor) y
 |---|-----------|-----------|-------------|--------------|--------|
 | 1 | `main.cpp::EjecutarMotor`, `main_juego.cpp::EjecutarJuego` | Arranque del editor y del juego exportado con backend CEF | CEF 154 multiproceso | Los cuatro puntos de §13.4 bajo `FUNSHI_CEF`, con fallback al backend nulo | `feat(webui): backend CEF off-screen, recarga en caliente y preview de interfaz` |
 
-Evidencia de la sonda previa (`FunshiEngineGL/sondas/cef_probe/`, local): con
+Evidencia de la sonda previa (`FunshiEngineED/sondas/cef_probe/`, local): con
 `CefExecuteProcess` al inicio de `main`, los roles `--type=gpu-process`,
 `--type=renderer`, `--type=utility` y `--type=zygote` se relanzaron sobre el
 mismo binario y la app principal siguió; `OnPaint` pintó el DOM con CSS/JS
@@ -951,7 +951,7 @@ ruta del propio ejecutable.
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/CMakeLists.txt` (`file(GENERATE)` de `RutasPluginsMods.h`) | Generar la ruta de las bibliotecas de prueba del sistema de mods | CMake `file(GENERATE)` con generador multi-config | El header se genera en `generated/$<CONFIG>/` y el include del test apunta a esa carpeta (Patrón R18) | `fix(cmake): generar por configuracion las rutas de los plugins de prueba` |
+| 1 | `FunshiEngineED/CMakeLists.txt` (`file(GENERATE)` de `RutasPluginsMods.h`) | Generar la ruta de las bibliotecas de prueba del sistema de mods | CMake `file(GENERATE)` con generador multi-config | El header se genera en `generated/$<CONFIG>/` y el include del test apunta a esa carpeta (Patrón R18) | `fix(cmake): generar por configuracion las rutas de los plugins de prueba` |
 
 ---
 
@@ -1062,8 +1062,8 @@ definición. De ahí que el mismo método aparezca con dos nombres.
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Rendering/MeshRenderer.h` (`Mesh`, `Image`) y `FunshiEngineGL/src/Rendering/DibujoModelo.h` (`Mesh`) | Dibujado de mallas con el pipeline moderno | MSVC (Visual Studio) al enlazar `funshi_engine` | Las declaraciones adelantadas usan `struct`, igual que la definición, y C4099 pasa a ser error de compilación (Patrón R19) | `fix(render): declarar Mesh e Image con el mismo class-key que su definicion` |
-| 2 | `FunshiEngineGL/src/Objetos/Componentes/RigidBody/RigidBody.h` (`btDefaultMotionState`) | Cuerpo físico de Bullet | Aviso del compilador al activar `-Werror=mismatched-tags` (GCC) y `/we4099` (MSVC) | La declaración adelantada usa `struct`, que es el class-key con el que Bullet define el tipo (Patrón R19) | `fix(fisicas): declarar btDefaultMotionState con el class-key de bullet` |
+| 1 | `FunshiEngineED/src/Rendering/MeshRenderer.h` (`Mesh`, `Image`) y `FunshiEngineED/src/Rendering/DibujoModelo.h` (`Mesh`) | Dibujado de mallas con el pipeline moderno | MSVC (Visual Studio) al enlazar `funshi_engine` | Las declaraciones adelantadas usan `struct`, igual que la definición, y C4099 pasa a ser error de compilación (Patrón R19) | `fix(render): declarar Mesh e Image con el mismo class-key que su definicion` |
+| 2 | `FunshiEngineED/src/Objetos/Componentes/RigidBody/RigidBody.h` (`btDefaultMotionState`) | Cuerpo físico de Bullet | Aviso del compilador al activar `-Werror=mismatched-tags` (GCC) y `/we4099` (MSVC) | La declaración adelantada usa `struct`, que es el class-key con el que Bullet define el tipo (Patrón R19) | `fix(fisicas): declarar btDefaultMotionState con el class-key de bullet` |
 
 ---
 
@@ -1148,11 +1148,11 @@ Detalle que hace fallar el helper sin avisar: `find_last_of("::")` busca un
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Objetos/Prefab.cpp` (escritor y lector de prefabs) | Guardar y cargar un prefab con componentes | MSVC (Visual Studio) al ejecutar `prefab-tests` | El nombre del componente se normaliza con `nombreSimpleTipo()` al escribir y al leer (Patrón R20) | `fix(prefabs): persistir el nombre de tipo con un helper portable` |
-| 2 | `FunshiEngineGL/src/Objetos/Componentes/CatalogoComponentes.cpp` | Buscar un componente por su nombre | MSVC (Visual Studio) | La búsqueda normaliza el nombre recibido antes de comparar (Patrón R20) | `fix(prefabs): persistir el nombre de tipo con un helper portable` |
-| 3 | `FunshiEngineGL/src/Objetos/GameObject.cpp` (`serializeEntityComponents`, `getComponentByName`) | Serializar una escena y buscar un componente por nombre | MSVC (Visual Studio) | Ambos caminos usan el nombre simple del tipo (Patrón R20) | `fix(prefabs): persistir el nombre de tipo con un helper portable` |
-| 4 | `FunshiEngineGL/src/Objetos/ClonadorObjetos.cpp` | Clonar un objeto con sus componentes | MSVC (Visual Studio) | El cloner identifica los componentes por su nombre simple (Patrón R20) | `fix(prefabs): persistir el nombre de tipo con un helper portable` |
-| 5 | `FunshiEngineGL/src/Comandos/AgregarComponenteComando.cpp` | Nombrar el componente añadido desde el catálogo | MSVC (Visual Studio) | El nombre del componente se obtiene con el helper (Patrón R20) | `fix(prefabs): persistir el nombre de tipo con un helper portable` |
+| 1 | `FunshiEngineED/src/Objetos/Prefab.cpp` (escritor y lector de prefabs) | Guardar y cargar un prefab con componentes | MSVC (Visual Studio) al ejecutar `prefab-tests` | El nombre del componente se normaliza con `nombreSimpleTipo()` al escribir y al leer (Patrón R20) | `fix(prefabs): persistir el nombre de tipo con un helper portable` |
+| 2 | `FunshiEngineED/src/Objetos/Componentes/CatalogoComponentes.cpp` | Buscar un componente por su nombre | MSVC (Visual Studio) | La búsqueda normaliza el nombre recibido antes de comparar (Patrón R20) | `fix(prefabs): persistir el nombre de tipo con un helper portable` |
+| 3 | `FunshiEngineED/src/Objetos/GameObject.cpp` (`serializeEntityComponents`, `getComponentByName`) | Serializar una escena y buscar un componente por nombre | MSVC (Visual Studio) | Ambos caminos usan el nombre simple del tipo (Patrón R20) | `fix(prefabs): persistir el nombre de tipo con un helper portable` |
+| 4 | `FunshiEngineED/src/Objetos/ClonadorObjetos.cpp` | Clonar un objeto con sus componentes | MSVC (Visual Studio) | El cloner identifica los componentes por su nombre simple (Patrón R20) | `fix(prefabs): persistir el nombre de tipo con un helper portable` |
+| 5 | `FunshiEngineED/src/Comandos/AgregarComponenteComando.cpp` | Nombrar el componente añadido desde el catálogo | MSVC (Visual Studio) | El nombre del componente se obtiene con el helper (Patrón R20) | `fix(prefabs): persistir el nombre de tipo con un helper portable` |
 
 ---
 
@@ -1220,7 +1220,7 @@ invertida `bullet3[rtti]`.
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Objetos/Componentes/Colliders/MallaCollider.cpp` | Dibujar el hull de un colisionador de malla | MSVC (Visual Studio) | El hull se identifica con `TiposShapeBullet::comoCascoConvexo()` (Patrón R21) | `fix(fisicas): identificar las shapes de Bullet sin RTTI` |
+| 1 | `FunshiEngineED/src/Objetos/Componentes/Colliders/MallaCollider.cpp` | Dibujar el hull de un colisionador de malla | MSVC (Visual Studio) | El hull se identifica con `TiposShapeBullet::comoCascoConvexo()` (Patrón R21) | `fix(fisicas): identificar las shapes de Bullet sin RTTI` |
 | 2 | `tests/TilemapTests.cpp` | Comprobar la shape compuesta del colisionador de tilemap | MSVC (Visual Studio) | Las shapes se identifican con `TiposShapeBullet` (Patrón R21) | `fix(fisicas): identificar las shapes de Bullet sin RTTI` |
 
 ---
@@ -1287,9 +1287,9 @@ estar vacío) y `0` para una cantidad (una colección puede estar vacía).
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Objetos/Componentes/Script.cpp` | Leer la ruta del fuente y el nombre de la clase de un script serializado | GCC/Clang y MSVC | Las tres longitudes se leen con `leerLongitud` (Patrón R22) | `fix(serializacion): acotar las longitudes leidas del binario` |
-| 2 | `FunshiEngineGL/src/Objetos/Componentes/AudioSource.cpp` | Leer el nombre del clip de una fuente de audio | GCC/Clang y MSVC | La longitud se lee con `leerLongitud` (Patrón R22) | `fix(serializacion): acotar las longitudes leidas del binario` |
-| 3 | `FunshiEngineGL/src/Behaviour/Reflection/BehaviourReflection.cpp` | Leer el árbol de valores de un comportamiento (nombres, cantidades, grupos) | GCC/Clang y MSVC | Longitudes acotadas, cantidad de elementos acotada y tope de anidamiento (Patrón R22) | `fix(serializacion): acotar las longitudes leidas del binario` |
+| 1 | `FunshiEngineED/src/Objetos/Componentes/Script.cpp` | Leer la ruta del fuente y el nombre de la clase de un script serializado | GCC/Clang y MSVC | Las tres longitudes se leen con `leerLongitud` (Patrón R22) | `fix(serializacion): acotar las longitudes leidas del binario` |
+| 2 | `FunshiEngineED/src/Objetos/Componentes/AudioSource.cpp` | Leer el nombre del clip de una fuente de audio | GCC/Clang y MSVC | La longitud se lee con `leerLongitud` (Patrón R22) | `fix(serializacion): acotar las longitudes leidas del binario` |
+| 3 | `FunshiEngineED/src/Behaviour/Reflection/BehaviourReflection.cpp` | Leer el árbol de valores de un comportamiento (nombres, cantidades, grupos) | GCC/Clang y MSVC | Longitudes acotadas, cantidad de elementos acotada y tope de anidamiento (Patrón R22) | `fix(serializacion): acotar las longitudes leidas del binario` |
 
 ---
 
@@ -1347,7 +1347,7 @@ a ciegas: el acceso se hace sobre el tipo que la etiqueta declara.
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Behaviour/Reflection/BehaviourReflection.cpp` | Emparejar el árbol de valores de la escena con los campos del script | GCC/Clang y MSVC | Si la etiqueta no coincide, se usa el valor por defecto del campo (Patrón R23) | `fix(reflexion): el valor guardado con otro tipo no se arrastra` |
+| 1 | `FunshiEngineED/src/Behaviour/Reflection/BehaviourReflection.cpp` | Emparejar el árbol de valores de la escena con los campos del script | GCC/Clang y MSVC | Si la etiqueta no coincide, se usa el valor por defecto del campo (Patrón R23) | `fix(reflexion): el valor guardado con otro tipo no se arrastra` |
 
 ---
 
@@ -1402,7 +1402,7 @@ gráfico a medias.
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Rendering/SceneRenderer.cpp` | Dibujar las vistas previas de cámara en el editor | GCC/Clang y MSVC | El avance va en la cláusula de incremento del `for` y la guarda se evalúa antes de crear el objetivo de render (Patrón R24) | `fix(render): el avance del iterador no puede quedar detras de un continue` |
+| 1 | `FunshiEngineED/src/Rendering/SceneRenderer.cpp` | Dibujar las vistas previas de cámara en el editor | GCC/Clang y MSVC | El avance va en la cláusula de incremento del `for` y la guarda se evalúa antes de crear el objetivo de render (Patrón R24) | `fix(render): el avance del iterador no puede quedar detras de un continue` |
 
 ---
 
@@ -1457,7 +1457,7 @@ inline bool available() { return inicializado; }
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Rendering/Backend/GLFuncs.h` | Decidir si el backend de OpenGL puede dibujar | GCC/Clang y MSVC | `available()` devuelve el resultado de `init()`, que exige las treinta funciones (Patrón R25) | `fix(render): la disponibilidad del backend comprueba todas las funciones` |
+| 1 | `FunshiEngineED/src/Rendering/Backend/GLFuncs.h` | Decidir si el backend de OpenGL puede dibujar | GCC/Clang y MSVC | `available()` devuelve el resultado de `init()`, que exige las treinta funciones (Patrón R25) | `fix(render): la disponibilidad del backend comprueba todas las funciones` |
 
 ---
 
@@ -1516,7 +1516,7 @@ inline void limpiar(Rendering::Backend::IRenderBackend& backend,
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Runtime/main_juego.cpp` | Limpiar el framebuffer al inicio del frame del juego exportado | Captura de pantalla + lectura de píxeles (`glReadPixels`) | El frame limpia color y profundidad con `FondoEscena::limpiar` antes de `scene->gameScene()` (Patrón R26) | `fix(export): el juego exportado limpia el frame antes de dibujar` |
+| 1 | `FunshiEngineED/src/Runtime/main_juego.cpp` | Limpiar el framebuffer al inicio del frame del juego exportado | Captura de pantalla + lectura de píxeles (`glReadPixels`) | El frame limpia color y profundidad con `FondoEscena::limpiar` antes de `scene->gameScene()` (Patrón R26) | `fix(export): el juego exportado limpia el frame antes de dibujar` |
 
 ---
 
@@ -1580,8 +1580,8 @@ endif()
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Runtime/main_juego.cpp` | Compilar el punto de entrada del juego exportado en Windows | GCC (MinGW) | El runtime se compila en el target `runtime-compile-check` del motor, que la CI construye en Linux y Windows (Patrón R27) | `ci: el runtime del juego exportado se compila en el build del motor` |
-| 2 | `FunshiEngineGL/src/Exportador/GameExporter.cpp` | Enlazar el binario del juego exportado con el toolchain MinGW | CMake + GCC (MinGW) | El proyecto generado fuerza `ENABLE_ASAN=OFF`: el enlace pedía `libasan`, que el toolchain no trae (Patrón R27) | `fix(export): el juego exportado enlaza con el toolchain de la plataforma` |
+| 1 | `FunshiEngineED/src/Runtime/main_juego.cpp` | Compilar el punto de entrada del juego exportado en Windows | GCC (MinGW) | El runtime se compila en el target `runtime-compile-check` del motor, que la CI construye en Linux y Windows (Patrón R27) | `ci: el runtime del juego exportado se compila en el build del motor` |
+| 2 | `FunshiEngineED/src/Exportador/GameExporter.cpp` | Enlazar el binario del juego exportado con el toolchain MinGW | CMake + GCC (MinGW) | El proyecto generado fuerza `ENABLE_ASAN=OFF`: el enlace pedía `libasan`, que el toolchain no trae (Patrón R27) | `fix(export): el juego exportado enlaza con el toolchain de la plataforma` |
 
 ---
 
@@ -1661,8 +1661,8 @@ enum class Resultado { Pendiente, Exito, Error };
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/GUI/Export/ExportDialog.cpp` y `FunshiEngineGL/src/Proyectos/GestorDeProyectos.cpp` | Exportar el juego standalone desde el diálogo de exportación | Log de la sesión del editor (sin traza `[Exporter]`) + sonda local que replica el flujo del diálogo | El estado pasa a `EstadoExportacion` con fase de resultado y el motivo siempre visible; el gestor refleja el proyecto en la barra de menú también al arrancar con `--proyecto` (Patrón R28) | `fix(exportacion): el proyecto llega al dialogo y el resultado no se pierde` |
-| 2 | `FunshiEngineGL/src/Exportador/GameExporter.cpp` y `FunshiEngineGL/src/FileManager/Proceso.cpp` | Exportar el juego standalone: la salida de la compilación se perdía (solo se pintaba en la terminal del editor) | Compilación observada en la terminal durante la exportación (el usuario no podía revisarla después) | La exportación deja su traza en un archivo propio (`logs/Exportacion_*.log`) y el mensaje final dice la ruta; las etapas de la compilación se agregan al final del mismo archivo en vez de pisarse (Patrón R28) | `feat(exportacion): la traza de la exportación queda en un archivo` |
+| 1 | `FunshiEngineED/src/GUI/Export/ExportDialog.cpp` y `FunshiEngineED/src/Proyectos/GestorDeProyectos.cpp` | Exportar el juego standalone desde el diálogo de exportación | Log de la sesión del editor (sin traza `[Exporter]`) + sonda local que replica el flujo del diálogo | El estado pasa a `EstadoExportacion` con fase de resultado y el motivo siempre visible; el gestor refleja el proyecto en la barra de menú también al arrancar con `--proyecto` (Patrón R28) | `fix(exportacion): el proyecto llega al dialogo y el resultado no se pierde` |
+| 2 | `FunshiEngineED/src/Exportador/GameExporter.cpp` y `FunshiEngineED/src/FileManager/Proceso.cpp` | Exportar el juego standalone: la salida de la compilación se perdía (solo se pintaba en la terminal del editor) | Compilación observada en la terminal durante la exportación (el usuario no podía revisarla después) | La exportación deja su traza en un archivo propio (`logs/Exportacion_*.log`) y el mensaje final dice la ruta; las etapas de la compilación se agregan al final del mismo archivo en vez de pisarse (Patrón R28) | `feat(exportacion): la traza de la exportación queda en un archivo` |
 
 ---
 
@@ -1722,7 +1722,7 @@ su tabla de importaciones.
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Exportador/GameExporter.cpp` | Empaquetar el juego exportado con las DLL que necesita | Ejecucion del `.exe` exportado (pide `zlib1.dll` y `libminizip-1.dll`) + `objdump -p` del ejecutable y de las DLL copiadas | `ImportacionesPE` (lee la tabla de importaciones) + cierre transitivo de dependencias (Patrón R29) | `fix(export): el juego exportado lleva sus dependencias` |
+| 1 | `FunshiEngineED/src/Exportador/GameExporter.cpp` | Empaquetar el juego exportado con las DLL que necesita | Ejecucion del `.exe` exportado (pide `zlib1.dll` y `libminizip-1.dll`) + `objdump -p` del ejecutable y de las DLL copiadas | `ImportacionesPE` (lee la tabla de importaciones) + cierre transitivo de dependencias (Patrón R29) | `fix(export): el juego exportado lleva sus dependencias` |
 
 ---
 
@@ -1781,7 +1781,7 @@ segunda borra el directorio de la primera mientras compila.
 
 | # | Ubicación | Operación | Herramienta | Fix Aplicado | Commit |
 |---|-----------|-----------|-------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/Exportador/GameExporter.cpp` | Exportar el juego standalone (dos exportaciones a la vez) | Log de la exportación (`logs/Exportacion_*.log`): errores `opening dependency file ... No such file or directory` en varios archivos | `GameExporter::directorioBuildTemporal()`: directorio propio, reservado de forma atómica, en la carpeta temporal del sistema (Patrón R30) | `fix(exportacion): cada exportacion compila en su propio directorio` |
+| 1 | `FunshiEngineED/src/Exportador/GameExporter.cpp` | Exportar el juego standalone (dos exportaciones a la vez) | Log de la exportación (`logs/Exportacion_*.log`): errores `opening dependency file ... No such file or directory` en varios archivos | `GameExporter::directorioBuildTemporal()`: directorio propio, reservado de forma atómica, en la carpeta temporal del sistema (Patrón R30) | `fix(exportacion): cada exportacion compila en su propio directorio` |
 
 ---
 
@@ -1847,7 +1847,7 @@ formato propio, y el que publica el shell de Windows es binario.
 
 | # | Ubicación | Operación | Herramienta/SO | Fix Aplicado | Commit |
 |---|-----------|-----------|---------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/FileManager/PortapapelesSistema.cpp` | Pegar con `Ctrl+V` los archivos del sistema | Windows (`CF_HDROP`) / Linux (`text/uri-list`) | Contrato `IServicioPortapapeles` + lector por plataforma + parsers puros en `PortapapelesParsers.h` (Patrón R31) | `feat(explorador): arrastrar y pegar archivos del sistema` |
+| 1 | `FunshiEngineED/src/FileManager/PortapapelesSistema.cpp` | Pegar con `Ctrl+V` los archivos del sistema | Windows (`CF_HDROP`) / Linux (`text/uri-list`) | Contrato `IServicioPortapapeles` + lector por plataforma + parsers puros en `PortapapelesParsers.h` (Patrón R31) | `feat(explorador): arrastrar y pegar archivos del sistema` |
 
 ---
 
@@ -1895,7 +1895,7 @@ ese estado es del frame anterior (o ninguno).
 
 | # | Ubicación | Operación | Herramienta/SO | Fix Aplicado | Commit |
 |---|-----------|-----------|---------------|--------------|--------|
-| 1 | `FunshiEngineGL/src/FileManager/ReceptorDropGlfw.cpp` + `ContentFolderInterface::contentGUI()` | Soltar archivos del explorador del sistema sobre la ventana del editor | GLFW (drop de ventana) | Contrato `IServicioDrop`: el servicio encola y la vista drena en su frame, donde conoce la carpeta visible (Patrón R32) | `feat(explorador): arrastrar y pegar archivos del sistema` |
+| 1 | `FunshiEngineED/src/FileManager/ReceptorDropGlfw.cpp` + `ContentFolderInterface::contentGUI()` | Soltar archivos del explorador del sistema sobre la ventana del editor | GLFW (drop de ventana) | Contrato `IServicioDrop`: el servicio encola y la vista drena en su frame, donde conoce la carpeta visible (Patrón R32) | `feat(explorador): arrastrar y pegar archivos del sistema` |
 
 ---
 

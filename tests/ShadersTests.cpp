@@ -35,10 +35,10 @@
 #include <string>
 #include <vector>
 
-#include "../FunshiEngineGL/src/Rendering/Backend/IRenderBackend.h"
-#include "../FunshiEngineGL/src/Rendering/Shaders/GestorShaders.h"
-#include "../FunshiEngineGL/src/Rendering/Shaders/PreprocesadorShaders.h"
-#include "../FunshiEngineGL/src/Rendering/Shaders/ShaderException.h"
+#include "../FunshiEngineED/src/Rendering/Backend/IRenderBackend.h"
+#include "../FunshiEngineED/src/Rendering/Shaders/GestorShaders.h"
+#include "../FunshiEngineED/src/Rendering/Shaders/PreprocesadorShaders.h"
+#include "../FunshiEngineED/src/Rendering/Shaders/ShaderException.h"
 
 using Rendering::Backend::BlendMode;
 using Rendering::Backend::DepthFunc;

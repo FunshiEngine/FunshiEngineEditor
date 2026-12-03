@@ -37,18 +37,18 @@
 #include <string>
 #include <btBulletDynamicsCommon.h>
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Assets/Mallas/Mesh.h"
-#include "../FunshiEngineGL/src/Assets/Tiles/Tileset.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Colliders/TilemapCollider.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Colliders/TiposShapeBullet.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Juego2D/Tilemap.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Juego2D/PincelTilemap.h"
-#include "../FunshiEngineGL/src/Comandos/GestorComandos.h"
-#include "../FunshiEngineGL/src/Comandos/Tilemap/PintarTilesComando.h"
-#include "../FunshiEngineGL/src/Scenes/Registro/SceneRegistry.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Escena/Transform.h"
-#include "../FunshiEngineGL/src/Objetos/GameObject.h"
-#include "../FunshiEngineGL/src/Objetos/GameObjectFactory.h"
+#include "../FunshiEngineED/src/Assets/Mallas/Mesh.h"
+#include "../FunshiEngineED/src/Assets/Tiles/Tileset.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Colliders/TilemapCollider.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Colliders/TiposShapeBullet.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Juego2D/Tilemap.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Juego2D/PincelTilemap.h"
+#include "../FunshiEngineED/src/Comandos/GestorComandos.h"
+#include "../FunshiEngineED/src/Comandos/Tilemap/PintarTilesComando.h"
+#include "../FunshiEngineED/src/Scenes/Registro/SceneRegistry.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Escena/Transform.h"
+#include "../FunshiEngineED/src/Objetos/GameObject.h"
+#include "../FunshiEngineED/src/Objetos/GameObjectFactory.h"
 #define CHECK(cond, msg)                                                       \
     do {                                                                       \
         ++total;                                                               \

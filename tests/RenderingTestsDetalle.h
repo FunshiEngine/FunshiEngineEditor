@@ -27,14 +27,14 @@
 #include <cmath>
 #include <iostream>
 #include <string>
-#include "../FunshiEngineGL/src/Assets/Mallas/Primitivas2D.h"
-#include "../FunshiEngineGL/src/Configuracion/Apariencia.h"
-#include "../FunshiEngineGL/src/Rendering/Cielo/CacheCubemap.h"
-#include "../FunshiEngineGL/src/Rendering/Cielo/Cielo.h"
-#include "../FunshiEngineGL/src/Rendering/Cielo/Difuminado.h"
-#include "../FunshiEngineGL/src/Rendering/Lineas/GuiaEje.h"
-#include "../FunshiEngineGL/src/Rendering/Lineas/LineBuilder.h"
-#include "../FunshiEngineGL/src/Rendering/Shaders/ShaderSources.h"
+#include "../FunshiEngineED/src/Assets/Mallas/Primitivas2D.h"
+#include "../FunshiEngineED/src/Configuracion/Apariencia.h"
+#include "../FunshiEngineED/src/Rendering/Cielo/CacheCubemap.h"
+#include "../FunshiEngineED/src/Rendering/Cielo/Cielo.h"
+#include "../FunshiEngineED/src/Rendering/Cielo/Difuminado.h"
+#include "../FunshiEngineED/src/Rendering/Lineas/GuiaEje.h"
+#include "../FunshiEngineED/src/Rendering/Lineas/LineBuilder.h"
+#include "../FunshiEngineED/src/Rendering/Shaders/ShaderSources.h"
 #define CHECK(cond, msg)                                                      \
     do {                                                                      \
         ++total;                                                              \

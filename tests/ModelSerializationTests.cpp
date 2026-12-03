@@ -33,8 +33,8 @@
 #include <string>
 
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Configuracion/EditorConfig.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Render/Model.h"
+#include "../FunshiEngineED/src/Configuracion/EditorConfig.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Render/Model.h"
 
 namespace fs = std::filesystem;
 
@@ -111,7 +111,7 @@ int main() {
         // entonces (MotorGrafico) porque lo que reproduce es el largo exacto
         // de 117 bytes contra el buffer de lectura de 100.
         const std::string path =
-            "/home/ggmaster/Projects/FunshiEngineGL/FunshiEngineGL/build/"
+            "/home/ggmaster/Projects/FunshiEngineED/FunshiEngineED/build/"
             "MotorGrafico/NuevoProyecto/srcNuevoProyecto/Personaje.obj";
         CHECK(path.size() == 117, "el path de regresion mide 117 bytes");
         {

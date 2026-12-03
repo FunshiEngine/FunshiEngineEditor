@@ -40,9 +40,9 @@
 #include <iostream>
 #include <string>
 
-#include "../FunshiEngineGL/src/GUI/Estado/EstadoInterfazImGui.h"
-#include "../FunshiEngineGL/src/GUI/Navegacion/SidebarOrbitaGUI.h"
-#include "../FunshiEngineGL/src/Scenes/Editor/OperacionGizmo.h"
+#include "../FunshiEngineED/src/GUI/Estado/EstadoInterfazImGui.h"
+#include "../FunshiEngineED/src/GUI/Navegacion/SidebarOrbitaGUI.h"
+#include "../FunshiEngineED/src/Scenes/Editor/OperacionGizmo.h"
 
 #include "ImGuizmo.h"
 

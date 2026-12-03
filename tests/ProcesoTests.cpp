@@ -38,7 +38,7 @@
 #include <vector>
 
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/FileManager/Procesos/Proceso.h"
+#include "../FunshiEngineED/src/FileManager/Procesos/Proceso.h"
 
 namespace fs = std::filesystem;
 

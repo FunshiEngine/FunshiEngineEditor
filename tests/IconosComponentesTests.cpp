@@ -34,9 +34,9 @@
 #include <string>
 #include <vector>
 
-#include "../FunshiEngineGL/src/Herramientas/IconosGUI/ReglaIconoCatalogo.h"
-#include "../FunshiEngineGL/src/Herramientas/IconosGUI/RutasIconos.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Nucleo/CatalogoComponentes.h"
+#include "../FunshiEngineED/src/Herramientas/IconosGUI/ReglaIconoCatalogo.h"
+#include "../FunshiEngineED/src/Herramientas/IconosGUI/RutasIconos.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Nucleo/CatalogoComponentes.h"
 
 int total = 0;
 int fallos = 0;

@@ -37,8 +37,8 @@
 #include <string>
 
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Configuracion/Proyecto/ArchivoProyecto.h"
-#include "../FunshiEngineGL/src/Configuracion/Proyecto/ImportarProyecto.h"
+#include "../FunshiEngineED/src/Configuracion/Proyecto/ArchivoProyecto.h"
+#include "../FunshiEngineED/src/Configuracion/Proyecto/ImportarProyecto.h"
 
 namespace fs = std::filesystem;
 using ImportarProyecto::Problema;

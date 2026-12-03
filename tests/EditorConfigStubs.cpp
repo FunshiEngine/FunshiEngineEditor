@@ -21,7 +21,7 @@
 // estas funciones solo necesitan ser passthrough sin depender de la cadena
 // completa de configuracion del proyecto (ConfigPersistence, ProjectPaths,
 // ProjectManager, nlohmann, etc.).
-#include "../FunshiEngineGL/src/Configuracion/EditorConfig.h"
+#include "../FunshiEngineED/src/Configuracion/EditorConfig.h"
 
 std::string EditorConfig::relativizarRuta(const std::string& rutaAbsoluta) {
     return rutaAbsoluta;

@@ -40,12 +40,12 @@
 #include <thread>
 #include <vector>
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Behaviour/Backends/BackendCpp.h"
-#include "../FunshiEngineGL/src/Behaviour/Backends/ComandoCompilacionCpp.h"
-#include "../FunshiEngineGL/src/Behaviour/Backends/SondeoToolchain.h"
-#include "../FunshiEngineGL/src/Behaviour/Reflection/BehaviourReflection.h"
-#include "../FunshiEngineGL/src/Behaviour/ScriptRuntime.h"
-#include "../FunshiEngineGL/src/Diagnosticos/RegistroDiagnosticos.h"
+#include "../FunshiEngineED/src/Behaviour/Backends/BackendCpp.h"
+#include "../FunshiEngineED/src/Behaviour/Backends/ComandoCompilacionCpp.h"
+#include "../FunshiEngineED/src/Behaviour/Backends/SondeoToolchain.h"
+#include "../FunshiEngineED/src/Behaviour/Reflection/BehaviourReflection.h"
+#include "../FunshiEngineED/src/Behaviour/ScriptRuntime.h"
+#include "../FunshiEngineED/src/Diagnosticos/RegistroDiagnosticos.h"
 
 namespace MotorScript {
 

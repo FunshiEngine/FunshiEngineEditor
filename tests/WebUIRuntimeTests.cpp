@@ -41,13 +41,13 @@
 #include <type_traits>
 #include <vector>
 
-#include "../FunshiEngineGL/src/Objetos/Componentes/Interfaz/InterfaceComponent.h"
-#include "../FunshiEngineGL/src/WebUI/BackendNull.h"
-#include "../FunshiEngineGL/src/WebUI/EstadoInterfaces.h"
-#include "../FunshiEngineGL/src/WebUI/IWebUIBackend.h"
-#include "../FunshiEngineGL/src/WebUI/VistaWebUI.h"
-#include "../FunshiEngineGL/src/WebUI/VistasWebUI.h"
-#include "../FunshiEngineGL/src/WebUI/WebUIRuntime.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Interfaz/InterfaceComponent.h"
+#include "../FunshiEngineED/src/WebUI/BackendNull.h"
+#include "../FunshiEngineED/src/WebUI/EstadoInterfaces.h"
+#include "../FunshiEngineED/src/WebUI/IWebUIBackend.h"
+#include "../FunshiEngineED/src/WebUI/VistaWebUI.h"
+#include "../FunshiEngineED/src/WebUI/VistasWebUI.h"
+#include "../FunshiEngineED/src/WebUI/WebUIRuntime.h"
 
 // El contrato de la interfaz web no tiene comportamiento por defecto (cada
 // backend declara que hace al arrancar, al bombear y al cerrar) y el backend

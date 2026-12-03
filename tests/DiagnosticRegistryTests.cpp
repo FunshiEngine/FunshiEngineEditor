@@ -23,8 +23,8 @@
 #include <vector>
 
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Diagnosticos/RegistroDiagnosticos.h"
-#include "../FunshiEngineGL/src/ExcepcionesCPP/RuntimeException.h"
+#include "../FunshiEngineED/src/Diagnosticos/RegistroDiagnosticos.h"
+#include "../FunshiEngineED/src/ExcepcionesCPP/RuntimeException.h"
 
 namespace fs = std::filesystem;
 

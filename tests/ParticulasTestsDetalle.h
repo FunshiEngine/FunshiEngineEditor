@@ -35,12 +35,12 @@
 #include <iostream>
 #include <string>
 #include <vector>
-#include "../FunshiEngineGL/src/Particulas/Perfil/LectorPerfil.h"
-#include "../FunshiEngineGL/src/Particulas/ParticulasBuilder.h"
-#include "../FunshiEngineGL/src/Particulas/ParametrosEmisor.h"
-#include "../FunshiEngineGL/src/Particulas/Particula.h"
-#include "../FunshiEngineGL/src/Particulas/Perfil/PerfilParticula.h"
-#include "../FunshiEngineGL/src/Particulas/SistemaParticulas.h"
+#include "../FunshiEngineED/src/Particulas/Perfil/LectorPerfil.h"
+#include "../FunshiEngineED/src/Particulas/ParticulasBuilder.h"
+#include "../FunshiEngineED/src/Particulas/ParametrosEmisor.h"
+#include "../FunshiEngineED/src/Particulas/Particula.h"
+#include "../FunshiEngineED/src/Particulas/Perfil/PerfilParticula.h"
+#include "../FunshiEngineED/src/Particulas/SistemaParticulas.h"
 #include "TempPruebas.h"
 #include <fstream>
 #define CHECK(cond, msg)                                                      \

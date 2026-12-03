@@ -360,7 +360,7 @@ void seccion22() {
 void seccion23() {
     {
         const std::string exe = "/opt/FunshiEngineGL";
-        const std::string datosUsuario = "/home/usuario/.local/share/FunshiEngineGL/FunshiEngine-DATA";
+        const std::string datosUsuario = "/home/usuario/.local/share/FunshiEngineED/FunshiEngine-DATA";
         const std::string temp = "/tmp";
 
         const std::vector<std::string> rutas = RutasLog::candidatas(

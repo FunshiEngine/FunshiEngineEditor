@@ -33,9 +33,9 @@
 #include <string>
 #include <vector>
 
-#include "../FunshiEngineGL/src/Objetos/Componentes/Efectos/EmisorParticulas.h"
-#include "../FunshiEngineGL/src/Particulas/Perfil/EscritorPerfil.h"
-#include "../FunshiEngineGL/src/Particulas/Perfil/LectorPerfil.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Efectos/EmisorParticulas.h"
+#include "../FunshiEngineED/src/Particulas/Perfil/EscritorPerfil.h"
+#include "../FunshiEngineED/src/Particulas/Perfil/LectorPerfil.h"
 #include "TempPruebas.h"
 
 namespace {

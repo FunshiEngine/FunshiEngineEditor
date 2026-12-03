@@ -28,9 +28,9 @@
 #include <string>
 #include <vector>
 
-#include "../FunshiEngineGL/src/UI/EntradaUI.h"
-#include "../FunshiEngineGL/src/UI/LienzoUI.h"
-#include "../FunshiEngineGL/src/UI/SistemaUI.h"
+#include "../FunshiEngineED/src/UI/EntradaUI.h"
+#include "../FunshiEngineED/src/UI/LienzoUI.h"
+#include "../FunshiEngineED/src/UI/SistemaUI.h"
 
 namespace {
 

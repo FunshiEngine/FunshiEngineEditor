@@ -36,7 +36,7 @@
 #include <string>
 
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Interfaz/UIComponent.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Interfaz/UIComponent.h"
 
 namespace {
 

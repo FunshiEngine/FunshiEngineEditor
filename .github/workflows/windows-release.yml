@@ -52,7 +52,7 @@ jobs:
 
       - name: Configurar CMake
         run: >
-          cmake -B build -S FunshiEngineGL
+          cmake -B build -S FunshiEngineED
           -DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake
           -DVCPKG_TARGET_TRIPLET=x64-windows
           -DCMAKE_BUILD_TYPE=Release
@@ -72,7 +72,7 @@ jobs:
       - name: Montar dist (exe + dlls + Imagenes)
         shell: pwsh
         run: |
-          & "$env:GITHUB_WORKSPACE\FunshiEngineGL\packaging\stage_dist_win.ps1" `
+          & "$env:GITHUB_WORKSPACE\FunshiEngineED\packaging\stage_dist_win.ps1" `
             -ProjectDir "$env:GITHUB_WORKSPACE\FunshiEngineGL" `
             -BuildDir "$env:GITHUB_WORKSPACE\build\Release" `
             -VcpkgInstalled "C:\vcpkg\installed\x64-windows"
@@ -80,7 +80,7 @@ jobs:
       - name: Versionar instalador con el tag
         shell: pwsh
         run: |
-          $iss = "$env:GITHUB_WORKSPACE\FunshiEngineGL\packaging\FunshiEngineGL_setup.iss"
+          $iss = "$env:GITHUB_WORKSPACE\FunshiEngineED\packaging\FunshiEngineGL_setup.iss"
           (Get-Content -Raw $iss) `
             -replace '#define MiVersion "[^"]*"', "#define MiVersion `"${{ steps.ver.outputs.version }}`"" `
             -replace '#define MiCanal "[^"]*"', '#define MiCanal "release"' `
@@ -95,11 +95,11 @@ jobs:
             $iscc = (Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" -Recurse -ErrorAction SilentlyContinue |
                      Select-Object -First 1 -ExpandProperty FullName)
           }
-          & $iscc "$env:GITHUB_WORKSPACE\FunshiEngineGL\packaging\FunshiEngineGL_setup.iss"
+          & $iscc "$env:GITHUB_WORKSPACE\FunshiEngineED\packaging\FunshiEngineGL_setup.iss"
 
       - name: Subir instalador como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: FunshiEngineGL-setup
-          path: FunshiEngineGL\packaging\dist\instalador\*.exe
+          path: FunshiEngineED\packaging\dist\instalador\*.exe
           if-no-files-found: error

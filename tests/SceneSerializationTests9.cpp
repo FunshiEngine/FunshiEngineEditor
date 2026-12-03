@@ -17,9 +17,9 @@
     SPDX-License-Identifier: Apache-2.0
 */
 #include "SceneSerializationTestsDetalle.h"
-#include "../FunshiEngineGL/src/GUI/ObjetosGUI/SettingsComponent.h"
-#include "../FunshiEngineGL/src/GUI/WindowNames.h"
-#include "../FunshiEngineGL/src/Localizacion/Localizacion.h"
+#include "../FunshiEngineED/src/GUI/ObjetosGUI/SettingsComponent.h"
+#include "../FunshiEngineED/src/GUI/WindowNames.h"
+#include "../FunshiEngineED/src/Localizacion/Localizacion.h"
 #include <imgui_internal.h>
 
 // Fisica: el paso es fijo (1/60) con subpasos, asi un frame largo avanza su

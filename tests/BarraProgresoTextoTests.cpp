@@ -24,7 +24,7 @@
 #include <iostream>
 #include <string>
 
-#include "../FunshiEngineGL/src/GUI/Estado/BarraProgresoTexto.h"
+#include "../FunshiEngineED/src/GUI/Estado/BarraProgresoTexto.h"
 
 namespace {
 

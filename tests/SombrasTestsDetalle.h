@@ -41,10 +41,10 @@
 #include <iostream>
 #include <string>
 #include <glm/glm.hpp>
-#include "../FunshiEngineGL/src/Iluminacion/MatrizLuz.h"
-#include "../FunshiEngineGL/src/Objetos/Componentes/Sombras/Sombras.h"
-#include "../FunshiEngineGL/src/Rendering/Shaders/ShaderSources.h"
-#include "../FunshiEngineGL/src/Rendering/Sombras/MapaSombras.h"
+#include "../FunshiEngineED/src/Iluminacion/MatrizLuz.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Sombras/Sombras.h"
+#include "../FunshiEngineED/src/Rendering/Shaders/ShaderSources.h"
+#include "../FunshiEngineED/src/Rendering/Sombras/MapaSombras.h"
 #include "TempPruebas.h"
 
 using Rendering::Backend::BlendMode;

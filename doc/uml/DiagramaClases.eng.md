@@ -1,6 +1,6 @@
 # Class Diagram - FunshiEngineOpenGL
 
-UML Class Diagram for the FunshiEngineGL 3D graphics engine. Generated from source code in `FunshiEngineGL/src/`.
+UML Class Diagram for the FunshiEngineGL 3D graphics engine. Generated from source code in `FunshiEngineED/src/`.
 
 > **Important Mermaid syntax note**: Class names with special characters (`::`, `~`, `<`, `>`, `*`) must be simplified or use the `as "name"` alias for proper rendering on GitHub/GitLab. Simplified names are used here.
 

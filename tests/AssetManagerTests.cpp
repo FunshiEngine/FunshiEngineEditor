@@ -25,10 +25,10 @@
 #include <memory>
 #include <string>
 
-#include "../FunshiEngineGL/src/Assets/AssetException.h"
-#include "../FunshiEngineGL/src/Assets/Mallas/AssetManager.h"
-#include "../FunshiEngineGL/src/Assets/AssetPath.h"
-#include "../FunshiEngineGL/src/Assets/Mallas/Mesh.h"
+#include "../FunshiEngineED/src/Assets/AssetException.h"
+#include "../FunshiEngineED/src/Assets/Mallas/AssetManager.h"
+#include "../FunshiEngineED/src/Assets/AssetPath.h"
+#include "../FunshiEngineED/src/Assets/Mallas/Mesh.h"
 
 #include <cmath>
 

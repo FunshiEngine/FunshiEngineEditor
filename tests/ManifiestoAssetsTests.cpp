@@ -30,8 +30,8 @@
 #include <string>
 
 #include "TempPruebas.h"
-#include "../FunshiEngineGL/src/Configuracion/EditorConfig.h"
-#include "../FunshiEngineGL/src/Scenes/Serializacion/ManifiestoAssetsCore.h"
+#include "../FunshiEngineED/src/Configuracion/EditorConfig.h"
+#include "../FunshiEngineED/src/Scenes/Serializacion/ManifiestoAssetsCore.h"
 
 namespace fs = std::filesystem;
 

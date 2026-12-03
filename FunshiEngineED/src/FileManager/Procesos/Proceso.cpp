@@ -130,7 +130,7 @@ int lanzar(const std::wstring& linea,
     // es ANSI y lo lee byte a byte — un UTF-16 ("P","A","T","H",0,...) se
     // corta en el primer NUL, queda una clave sin '=' y la llamada devuelve
     // ERROR_INVALID_PARAMETER (87). Diagnosticado con la sonda de
-    // FunshiEngineGL/sondas/sonda_bloque.cpp: con el bloque del sistema
+    // FunshiEngineED/sondas/sonda_bloque.cpp: con el bloque del sistema
     // (userenv) y hasta con una copia literal del padre daba 87, mientras
     // CreateProcessA (ANSI por defecto) y .NET (que si pasa el flag) andaban.
     const DWORD flags =

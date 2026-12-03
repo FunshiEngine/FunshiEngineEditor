@@ -36,9 +36,9 @@
 #include <unordered_map>
 #include <vector>
 
-#include "../FunshiEngineGL/src/Objetos/Componentes/Render/Material.h"
-#include "../FunshiEngineGL/src/Rendering/Preview/PreviewMaterial.h"
-#include "../FunshiEngineGL/src/Rendering/Shaders/GestorShaders.h"
+#include "../FunshiEngineED/src/Objetos/Componentes/Render/Material.h"
+#include "../FunshiEngineED/src/Rendering/Preview/PreviewMaterial.h"
+#include "../FunshiEngineED/src/Rendering/Shaders/GestorShaders.h"
 
 using Rendering::Backend::BlendMode;
 using Rendering::Backend::DepthFunc;
