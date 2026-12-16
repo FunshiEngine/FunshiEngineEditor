@@ -1,6 +1,6 @@
 # Diagrama de Clases - FunshiEngineOpenGL
 
-Diagrama UML de clases del motor gráfico 3D FunshiEngineGL. Generado a partir del código fuente en `FunshiEngineGL/src/`.
+Diagrama UML de clases del motor gráfico 3D FunshiEngineGL. Generado a partir del código fuente en `FunshiEngineED/src/`.
 
 > **Nota importante de sintaxis Mermaid**: Los nombres de clase con caracteres especiales (`::`, `~`, `<`, `>`, `*`) deben simplificarse o usar el alias `as "nombre"` para que GitHub/GitLab los rendered correctamente. He usado nombres simplificados aquí.
 

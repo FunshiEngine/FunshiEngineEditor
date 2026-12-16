@@ -1,7 +1,7 @@
 # Architecture UML - FunshiEngineOpenGL
 
 UML architecture documentation of the FunshiEngineGL 3D graphics engine.
-Generated from source code in `FunshiEngineGL/src/`.
+Generated from source code in `FunshiEngineED/src/`.
 
 Conventions:
 - **Language**: English

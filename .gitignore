@@ -93,42 +93,42 @@ install_manifest.txt
 *.orig
 
 # Build directories
-FunshiEngineGL/build/
-FunshiEngineGL/build_temp/
-FunshiEngineGL/build_cli_msvc/
-FunshiEngineGL/build_terminal_msvc/
-FunshiEngineGL/build_pty_tests/
-FunshiEngineGL/build-win/
+FunshiEngineED/build/
+FunshiEngineED/build_temp/
+FunshiEngineED/build_cli_msvc/
+FunshiEngineED/build_terminal_msvc/
+FunshiEngineED/build_pty_tests/
+FunshiEngineED/build-win/
 FunshiEngineGL_BACKUP/
 # Build dirs en la raiz del repo (build-release de desarrollo, build-java, etc.)
 /build-*/
 # Builds con la distribucion CEF
-FunshiEngineGL/build-cef/
+FunshiEngineED/build-cef/
 
 # Empaquetado Windows (montaje y setup generados por HacerInstalador.bat / CI)
-FunshiEngineGL/packaging/dist/
-FunshiEngineGL/packaging/instalador/
+FunshiEngineED/packaging/dist/
+FunshiEngineED/packaging/instalador/
 
 # Empaquetado Linux (Qt IFW): instaladores .run generados localmente
-FunshiEngineGL/packaging/ifw/output/
-FunshiEngineGL/*.run
+FunshiEngineED/packaging/ifw/output/
+FunshiEngineED/*.run
 
 # Sondas de depuración desechables (evidencia empírica de los análisis de
 # bugs: compilan y se ejecutan fuera del build, pero no son código del motor
 # ni del juego)
-FunshiEngineGL/sondas/
+FunshiEngineED/sondas/
 
 # Distribución CEF descargada en configure (Fase 4 WebUI): ~657 MB el tarball
 # y ~3.6 GB extraída. No se versiona; CMake la deja bajo el build dir.
-FunshiEngineGL/.cef/
-FunshiEngineGL/.cef_cache/
+FunshiEngineED/.cef/
+FunshiEngineED/.cef_cache/
 
 # Temporary refactoring/build scripts
-FunshiEngineGL/fix_build.py
-FunshiEngineGL/gui_contents.txt
-FunshiEngineGL/patch_cube.py
-FunshiEngineGL/refactor_all.py
-FunshiEngineGL/refactor_gui.py
+FunshiEngineED/fix_build.py
+FunshiEngineED/gui_contents.txt
+FunshiEngineED/patch_cube.py
+FunshiEngineED/refactor_all.py
+FunshiEngineED/refactor_gui.py
 
 # Memoria de trabajo de los agentes: todo el estado local que un agente
 # necesita para retomar sin re-investigar, y que no es documentación del
@@ -148,8 +148,8 @@ FunshiEngineGL/refactor_gui.py
 imgui.ini
 
 # ImGuizmo examples
-FunshiEngineGL/ImGuizmo/example/
-FunshiEngineGL/ImGuizmo/vcpkg-example/
+FunshiEngineED/ImGuizmo/example/
+FunshiEngineED/ImGuizmo/vcpkg-example/
 .aider*
 
 # Archivos locales de trabajo (no versionados): configuración de plugins,

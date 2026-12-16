@@ -17,10 +17,10 @@ Describe cambios en CMakeLists.txt, empaquetado o dependencias.
 
 ## Comandos de build (ver build.md y repo.md)
 
-- Configurar: `cmake -S FunshiEngineGL -B FunshiEngineGL/build [-DCMAKE_BUILD_TYPE=Release -DENABLE_ASAN=OFF]`
-- Compilar: `cmake --build FunshiEngineGL/build -j$(nproc)`
-- Tests: `cd FunshiEngineGL/build && ctest --output-on-failure`
-- Ejecutar editor: `cd FunshiEngineGL && ./build/FunshiEngineGL` (Linux) o `./build/FunshiEngineGL.exe` (Windows)
+- Configurar: `cmake -S FunshiEngineED -B FunshiEngineED/build [-DCMAKE_BUILD_TYPE=Release -DENABLE_ASAN=OFF]`
+- Compilar: `cmake --build FunshiEngineED/build -j$(nproc)`
+- Tests: `cd FunshiEngineED/build && ctest --output-on-failure`
+- Ejecutar editor: `cd FunshiEngineED && ./build/FunshiEngineGL` (Linux) o `./build/FunshiEngineGL.exe` (Windows)
 
 ## Flags importantes
 

@@ -1,7 +1,7 @@
 # FunshiEngineGL
 
 <div align="center" style="background:#1a1a2e;padding:20px;border-radius:8px">
-  <img src="FunshiEngineGL/Imagenes/Logo/FunshiEngineGL_Logo_Principal_Blanco.svg" alt="FunshiEngineGL Logo" width="400"/>
+  <img src="FunshiEngineED/Imagenes/Logo/FunshiEngineGL_Logo_Principal_Blanco.svg" alt="FunshiEngineGL Logo" width="400"/>
   <br/>
   <strong>Motor y editor de juegos en tiempo real</strong>
   <br/>
@@ -48,7 +48,7 @@ git clone https://github.com/FunshiEngine/FunshiEngineOpenGL.git
 cd FunshiEngineOpenGL
 
 # 2. Configurar (Release, ASAN off, Java on)
-cmake -B build -S FunshiEngineGL -G Ninja \
+cmake -B build -S FunshiEngineED -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DENABLE_ASAN=OFF \
   -DFUNSHI_JAVA=ON
@@ -75,7 +75,7 @@ cmake --build build -j$(nproc)
 
 ```bash
 # Desde la raíz del repo
-cd FunshiEngineGL && ./build/FunshiEngineGL
+cd FunshiEngineED && ./build/FunshiEngineGL
 ```
 
 El editor abre con una escena vacía. Usa **Archivo → Nuevo** o arrastra assets a la vista de archivos.
@@ -88,7 +88,7 @@ El proyecto incluye ~60 suites de tests (unitarias, integración, rendering head
 
 ```bash
 # Ejecutar todas las pruebas
-cd FunshiEngineGL/build && ctest --output-on-failure -j$(nproc)
+cd FunshiEngineED/build && ctest --output-on-failure -j$(nproc)
 
 # Ejecutar una suite concreta
 ./particulas-tests
@@ -103,7 +103,7 @@ En CI (GitHub Actions) se ejecutan en Ubuntu, Windows (MSVC) y multi-config (Deb
 ## Capturas del editor
 
 <div align="center">
-  <img src="FunshiEngineGL/Imagenes/Logo/FunshiEngineGL_Demo_Escritorio.png" alt="FunshiEngineGL Demo - Editor en ejecución" width="800"/>
+  <img src="FunshiEngineED/Imagenes/Logo/FunshiEngineGL_Demo_Escritorio.png" alt="FunshiEngineGL Demo - Editor en ejecución" width="800"/>
   <br/>
   <em>Editor FunshiEngineGL con escena cargada (imagen de referencia)</em>
 </div>
