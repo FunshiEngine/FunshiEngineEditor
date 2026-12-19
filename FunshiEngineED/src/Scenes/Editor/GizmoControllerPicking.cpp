@@ -24,8 +24,10 @@ GameObject* GizmoController::pickObject(float mouseX, float mouseY,
     if (!objetos || objetos->isEmpty() || !camara) return nullptr;
 
     ImGuiIO& io = ImGui::GetIO();
-    float screenW = io.DisplaySize.x;
-    float screenH = io.DisplaySize.y;
+    const float offX = vpEnPanel_ ? vpX_ : 0.0f;
+    const float offY = vpEnPanel_ ? vpY_ : 0.0f;
+    float screenW = (vpEnPanel_ && vpW_ > 1.0f) ? vpW_ : io.DisplaySize.x;
+    float screenH = (vpEnPanel_ && vpH_ > 1.0f) ? vpH_ : io.DisplaySize.y;
     if (screenW <= 0.0f || screenH <= 0.0f) return nullptr;
 
     float view[16], projection[16];
@@ -33,7 +35,7 @@ GameObject* GizmoController::pickObject(float mouseX, float mouseY,
     camara->getProjectionMatrix(projection, screenW / screenH);
 
     Rayo rayo;
-    if (!RayoPantalla::desdePixel(mouseX, mouseY, screenW, screenH,
+    if (!RayoPantalla::desdePixel(mouseX - offX, mouseY - offY, screenW, screenH,
                                   glm::make_mat4(view), glm::make_mat4(projection), rayo))
         return nullptr;
     const glm::vec3 rayOrigin = rayo.origen;
@@ -63,6 +65,25 @@ GameObject* GizmoController::pickObject(float mouseX, float mouseY,
                 if (model->getBoundingBox(bMin, bMax)) {
                     boxMin = glm::vec3(bMin.x, bMin.y, bMin.z);
                     boxMax = glm::vec3(bMax.x, bMax.y, bMax.z);
+                }
+            } else if (auto* sprite = obj->getComponent<SpriteRenderer>()) {
+                const float halfW = std::max(0.05f, std::fabs(sprite->getTamano()[0]) * 0.5f);
+                const float halfH = std::max(0.05f, std::fabs(sprite->getTamano()[1]) * 0.5f);
+                boxMin = glm::vec3(-halfW, -halfH, -0.05f);
+                boxMax = glm::vec3(halfW, halfH, 0.05f);
+            } else if (auto* tilemap = obj->getComponent<Tilemap>()) {
+                const Mesh& malla = tilemap->mallaHorneada();
+                if (!malla.vertices.empty()) {
+                    glm::vec3 tMin(1e30f, 1e30f, -0.05f);
+                    glm::vec3 tMax(-1e30f, -1e30f, 0.05f);
+                    for (const vec3& v : malla.vertices) {
+                        tMin.x = std::min(tMin.x, v.x);
+                        tMin.y = std::min(tMin.y, v.y);
+                        tMax.x = std::max(tMax.x, v.x);
+                        tMax.y = std::max(tMax.y, v.y);
+                    }
+                    boxMin = tMin;
+                    boxMax = tMax;
                 }
             } else if (auto* sc = obj->getComponent<EsfereCollider>()) {
                 float r = sc->getRadio();

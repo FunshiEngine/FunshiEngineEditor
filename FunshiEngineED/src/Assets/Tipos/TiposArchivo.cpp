@@ -58,6 +58,13 @@ TipoArchivo clasificarJson(const std::string& texto) {
     // Perfil de particulas: vida y velocidad son obligatorias en LectorPerfil.
     if (raiz.contains("vida") && raiz.contains("velocidad"))
         return TipoArchivo::PerfilParticulas;
+    // Grafo de estados de animacion (.animgraph.json): estados + transiciones.
+    if (raiz.contains("estados") && raiz["estados"].is_array() &&
+        raiz.contains("transiciones") && raiz["transiciones"].is_array())
+        return TipoArchivo::GrafoAnimacion;
+    // Clip de animacion de Transform (.anim.json): lista de keyframes.
+    if (raiz.contains("keyframes") && raiz["keyframes"].is_array())
+        return TipoArchivo::ClipAnimacion;
     return TipoArchivo::Desconocido;
 }
 
@@ -75,6 +82,8 @@ TipoArchivo clasificar(const std::string& ruta) {
     if (esUna(ext, {".html", ".htm"})) return TipoArchivo::InterfazHtml;
     if (esUna(ext, {".cpp", ".cc", ".cxx"})) return TipoArchivo::ScriptCpp;
     if (ext == ".java") return TipoArchivo::ScriptJava;
+    if (ext == ".rs") return TipoArchivo::ScriptRust;
+    if (ext == ".kt") return TipoArchivo::ScriptKotlin;
     if (ext == ".json") {
         std::ifstream entrada(ruta, std::ios::binary);
         if (!entrada) return TipoArchivo::Desconocido;
@@ -96,9 +105,13 @@ const char* nombre(TipoArchivo tipo) {
     case TipoArchivo::Audio: return "Audio";
     case TipoArchivo::Tileset: return "Tileset";
     case TipoArchivo::PerfilParticulas: return "Perfil de particulas";
+    case TipoArchivo::ClipAnimacion: return "Clip de animacion";
+    case TipoArchivo::GrafoAnimacion: return "Diagrama de animacion";
     case TipoArchivo::InterfazHtml: return "Interfaz HTML";
     case TipoArchivo::ScriptCpp: return "Script C++";
     case TipoArchivo::ScriptJava: return "Script Java";
+    case TipoArchivo::ScriptRust: return "Script Rust";
+    case TipoArchivo::ScriptKotlin: return "Script Kotlin";
     case TipoArchivo::Proyecto: return "Proyecto";
     case TipoArchivo::Desconocido: break;
     }

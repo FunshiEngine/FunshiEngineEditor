@@ -40,12 +40,18 @@ public:
 
     Component* getComponent() override;
     void showDataComponent() override;
+    // Desplegado, el Tilemap retiene el foco: se pinta clickeando en la escena.
+    bool retieneFoco() const override { return true; }
 
 private:
     void dibujarTileset(Tilemap* tilemap);
+    // Imagen soltada como tileset: pide el tamano del tile y genera el .json.
+    void dibujarImagenPendiente(Tilemap* tilemap);
     void dibujarCapas(Tilemap* tilemap, HerramientaTilemap* herramienta);
     void dibujarHerramienta(HerramientaTilemap& herramienta);
     void dibujarPaleta(Tilemap* tilemap, HerramientaTilemap* herramienta);
+    // Editor de colision por tile (caja completa, rectangulo o poligono).
+    void dibujarEditorColisionTile(Tilemap* tilemap, HerramientaTilemap* herramienta);
     // Textura del atlas para la paleta (se recarga si cambia la imagen).
     void asegurarAtlas(Tilemap* tilemap);
     void liberarAtlas();
@@ -54,8 +60,19 @@ private:
     EditorController* editor_ = nullptr;
     int capaActiva_ = 0;
     std::uint32_t tileLocal_ = 1;
+    bool snapColisionTile_ = true;
+    int verticeArrastrado_ = -1;
+    bool arrastrandoRect_ = false;
+    float rectInicioX_ = 0.0f;
+    float rectInicioY_ = 0.0f;
     int anchoCapaNueva_ = 16;
     int altoCapaNueva_ = 16;
+    std::string imagenPendiente_;
+    int anchoImagenPendiente_ = 0;
+    int altoImagenPendiente_ = 0;
+    int anchoTile_ = 32;
+    int altoTile_ = 32;
+    std::string errorImagen_;
     std::string rutaAtlas_;
     Rendering::Backend::Handle atlas_ = Rendering::Backend::kInvalidHandle;
 };

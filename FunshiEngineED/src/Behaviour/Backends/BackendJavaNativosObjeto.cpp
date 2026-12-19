@@ -219,3 +219,189 @@ jfloat nativoGravedadGlobalY(JNIEnv* e, jclass c) {
 jfloat nativoGravedadGlobalZ(JNIEnv* e, jclass c) {
     return nativoGravedadGlobalEje(e, c, 2);
 }
+
+jboolean nativoEmisorActivo(JNIEnv*, jclass, jlong o) {
+    return MotorScript::tablaApi()->emisorActivo(comoObjeto(o)) ? JNI_TRUE
+                                                                : JNI_FALSE;
+}
+
+jboolean nativoEmisorEstablecerActivo(JNIEnv*, jclass, jlong o,
+                                      jboolean activo) {
+    return MotorScript::tablaApi()->emisorEstablecerActivo(comoObjeto(o),
+                                                           activo == JNI_TRUE)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoEmisorFijarTasa(JNIEnv*, jclass, jlong o,
+                               jint cantidadPorSegundo) {
+    return MotorScript::tablaApi()->emisorFijarTasa(
+               comoObjeto(o), static_cast<int>(cantidadPorSegundo))
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoEmisorEmitirRafaga(JNIEnv*, jclass, jlong o, jint cantidad) {
+    return MotorScript::tablaApi()->emisorEmitirRafaga(
+               comoObjeto(o), static_cast<int>(cantidad))
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoAnimador2DFijarRango(JNIEnv*, jclass, jlong o, jint primerFrame,
+                                    jint ultimoFrame, jfloat fps,
+                                    jboolean bucle) {
+    return MotorScript::tablaApi()->animador2DFijarRango(
+               comoObjeto(o), static_cast<int>(primerFrame),
+               static_cast<int>(ultimoFrame), fps, bucle == JNI_TRUE)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoAnimador2DReproducir(JNIEnv*, jclass, jlong o,
+                                    jboolean reproduciendo) {
+    return MotorScript::tablaApi()->animador2DReproducir(
+               comoObjeto(o), reproduciendo == JNI_TRUE)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoAnimador2DReiniciar(JNIEnv*, jclass, jlong o) {
+    return MotorScript::tablaApi()->animador2DReiniciar(comoObjeto(o))
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoSpriteFijarTinte(JNIEnv*, jclass, jlong o, jfloat r, jfloat g,
+                                jfloat b, jfloat a) {
+    return MotorScript::tablaApi()->spriteFijarTinte(comoObjeto(o), r, g, b, a)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoSpriteFijarFlipX(JNIEnv*, jclass, jlong o, jboolean flip) {
+    return MotorScript::tablaApi()->spriteFijarFlipX(comoObjeto(o),
+                                                     flip == JNI_TRUE)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoEstaActivo(JNIEnv*, jclass, jlong o) {
+    return MotorScript::tablaApi()->estaActivo(comoObjeto(o)) ? JNI_TRUE
+                                                              : JNI_FALSE;
+}
+
+void nativoFijarActivo(JNIEnv*, jclass, jlong o, jboolean activo) {
+    MotorScript::tablaApi()->fijarActivo(comoObjeto(o), activo == JNI_TRUE);
+}
+
+jboolean nativoMaterialFijarDifuso(JNIEnv*, jclass, jlong o, jfloat r, jfloat g,
+                                   jfloat b) {
+    return MotorScript::tablaApi()->materialFijarDifuso(comoObjeto(o), r, g, b)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoMaterialFijarEmision(JNIEnv*, jclass, jlong o, jfloat r,
+                                    jfloat g, jfloat b) {
+    return MotorScript::tablaApi()->materialFijarEmision(comoObjeto(o), r, g, b)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoAnimadorClip(JNIEnv* env, jclass, jlong o, jstring rutaClip) {
+    if (!rutaClip) return JNI_FALSE;
+    const std::string ruta = leerCadena(env, rutaClip);
+    return MotorScript::tablaApi()->animadorClip(comoObjeto(o), ruta.c_str())
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoAnimadorReproducir(JNIEnv*, jclass, jlong o) {
+    return MotorScript::tablaApi()->animadorReproducir(comoObjeto(o))
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoAnimadorPausar(JNIEnv*, jclass, jlong o) {
+    return MotorScript::tablaApi()->animadorPausar(comoObjeto(o))
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoAnimadorReiniciar(JNIEnv*, jclass, jlong o) {
+    return MotorScript::tablaApi()->animadorReiniciar(comoObjeto(o))
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoEsqueletoReproducirClip(JNIEnv* env, jclass, jlong o,
+                                       jstring nombreClip, jfloat duracionBlend,
+                                       jboolean bucle) {
+    if (!nombreClip) return JNI_FALSE;
+    const std::string nombre = leerCadena(env, nombreClip);
+    return MotorScript::tablaApi()->esqueletoReproducirClip(
+               comoObjeto(o), nombre.c_str(), duracionBlend, bucle == JNI_TRUE)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoEsqueletoFijarVelocidad(JNIEnv*, jclass, jlong o,
+                                       jfloat velocidad) {
+    return MotorScript::tablaApi()->esqueletoFijarVelocidad(comoObjeto(o),
+                                                            velocidad)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jboolean nativoEsqueletoPausar(JNIEnv*, jclass, jlong o) {
+    return MotorScript::tablaApi()->esqueletoPausar(comoObjeto(o)) ? JNI_TRUE
+                                                                   : JNI_FALSE;
+}
+
+jboolean nativoEsqueletoReanudar(JNIEnv*, jclass, jlong o) {
+    return MotorScript::tablaApi()->esqueletoReanudar(comoObjeto(o))
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jfloat nativoTerrenoObtenerAltura(JNIEnv*, jclass, jlong o, jfloat x, jfloat z) {
+    return MotorScript::tablaApi()->terrenoObtenerAltura(comoObjeto(o), x, z);
+}
+
+jfloat nativoTerrenoNormalX(JNIEnv*, jclass, jlong o, jfloat x, jfloat z) {
+    float nx = 0.0f, ny = 1.0f, nz = 0.0f;
+    return MotorScript::tablaApi()->terrenoObtenerNormal(comoObjeto(o), x, z, &nx, &ny, &nz)
+               ? nx
+               : 0.0f;
+}
+
+jfloat nativoTerrenoNormalY(JNIEnv*, jclass, jlong o, jfloat x, jfloat z) {
+    float nx = 0.0f, ny = 1.0f, nz = 0.0f;
+    return MotorScript::tablaApi()->terrenoObtenerNormal(comoObjeto(o), x, z, &nx, &ny, &nz)
+               ? ny
+               : 1.0f;
+}
+
+jfloat nativoTerrenoNormalZ(JNIEnv*, jclass, jlong o, jfloat x, jfloat z) {
+    float nx = 0.0f, ny = 1.0f, nz = 0.0f;
+    return MotorScript::tablaApi()->terrenoObtenerNormal(comoObjeto(o), x, z, &nx, &ny, &nz)
+               ? nz
+               : 0.0f;
+}
+
+jboolean nativoTerrenoEsHueco(JNIEnv*, jclass, jlong o, jfloat x, jfloat z) {
+    return MotorScript::tablaApi()->terrenoEsHueco(comoObjeto(o), x, z) ? JNI_TRUE : JNI_FALSE;
+}
+
+jint nativoTerrenoObtenerCapaDominante(JNIEnv*, jclass, jlong o, jfloat x, jfloat z) {
+    return MotorScript::tablaApi()->terrenoObtenerCapaDominante(comoObjeto(o), x, z);
+}
+
+jboolean nativoSpriteFijarTextura(JNIEnv* env, jclass, jlong o, jstring ruta) {
+    if (!ruta) return JNI_FALSE;
+    const std::string texto = leerCadena(env, ruta);
+    return MotorScript::tablaApi()->spriteFijarTextura(comoObjeto(o), texto.c_str())
+               ? JNI_TRUE
+               : JNI_FALSE;
+}

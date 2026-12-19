@@ -17,20 +17,23 @@
     SPDX-License-Identifier: Apache-2.0
 */
 #include "GameExporterDetalle.h"
+#include "../Configuracion/ConfigPersistence.h"
 #include "../Localizacion/Localizacion.h"
 
 std::vector<GameExporter::Plataforma> GameExporter::plataformasDisponibles() {
 #ifdef _WIN32
-    // En Windows el toolchain de MinGW es el nativo: se exporta a Windows.
-    return {Plataforma::Windows};
+    // En Windows el toolchain de MinGW es el nativo y se soporta Android Gradle/NDK.
+    return {Plataforma::Windows, Plataforma::Android};
 #else
-    // En Linux se exporta a Linux y, si se quiere, se cruza a Windows con el
-    // toolchain de MinGW.
-    return {Plataforma::Linux, Plataforma::Windows};
+    // En Linux se exporta a Linux, Windows cruzado (MinGW) y Android (Gradle/NDK).
+    return {Plataforma::Linux, Plataforma::Windows, Plataforma::Android};
 #endif
 }
 
 const char* GameExporter::etiquetaPlataforma(Plataforma plataforma) {
+    if (plataforma == Plataforma::Android) {
+        return "Android (APK / Gradle NDK)";
+    }
 #ifdef _WIN32
     (void)plataforma;
     return Localizacion::tr(Localizacion::Texto::PlataformaWindowsNativo);
@@ -149,6 +152,19 @@ bool GameExporter::copiarDependenciasRuntime(const std::string& buildDir) {
     std::vector<std::pair<std::string, std::string>> cierre;
     if (cfg_.plataforma == Plataforma::Windows) {
         cierre = cierreDeDependencias(exe, buscador);
+        std::set<std::string> yaIncluidas;
+        for (const auto& par : cierre) yaIncluidas.insert(par.first);
+        const fs::path dirScriptsBuild = fs::path(buildDir) / "scripts_bin_cpp";
+        if (fs::is_directory(dirScriptsBuild, ec) && !ec) {
+            for (const auto& entry : fs::directory_iterator(dirScriptsBuild, ec)) {
+                if (ec || !entry.is_regular_file(ec)) continue;
+                for (const auto& dep :
+                     cierreDeDependencias(entry.path().string(), buscador)) {
+                    if (yaIncluidas.insert(dep.first).second)
+                        cierre.push_back(dep);
+                }
+            }
+        }
     } else {
         // En Linux las .so van a lib/ con su nombre tal cual: el binario las
         // encuentra por $ORIGIN/lib (BUILD_RPATH del CMake generado).
@@ -214,12 +230,18 @@ std::vector<std::string> GameExporter::directoriosDeDependencias(
         directorios.push_back(compilador.substr(0, separador));
     }
 
-    // Las carpetas del PATH: el toolchain suele estar ahi.
+    // Las carpetas del PATH: el separador corresponde al sistema anfitrion
+    // donde corre el editor, no a la plataforma destino de cross-compilacion.
+    (void)windows;
     if (const char* path = std::getenv("PATH")) {
-        const std::string separadores = windows ? ";" : ":";
+#ifdef _WIN32
+        const char separadorPath = ';';
+#else
+        const char separadorPath = ':';
+#endif
         std::string actual;
         for (const char c : std::string(path)) {
-            if (c == separadores[0]) {
+            if (c == separadorPath) {
                 if (!actual.empty()) directorios.push_back(actual);
                 actual.clear();
             } else {
@@ -295,28 +317,83 @@ bool GameExporter::empaquetarDistribucion(const std::string& buildDir) {
         log("Error copiando el ejecutable: " + ec.message());
         return false;
     }
+#if !defined(_WIN32)
+    if (cfg_.plataforma == Plataforma::Linux) {
+        // Quitar simbolos innecesarios del ejecutable exportado si strip existe.
+        (void)Proceso::ejecutar({"strip", "--strip-unneeded", exeDst}, rutaLog_,
+                                {}, {}, false);
+    }
+#endif
 
-    // Cabeceras que BackendCpp necesita al compilar los scripts C++ en la
-    // primera ejecucion del juego: funshi_cabeceras_script las deja en
-    // <build>/include y el valor horneado FUNSHI_SRC_DIR="include" las busca
-    // junto al binario.
-    const std::string includeOrigen = buildDir + "/include";
-    if (fs::exists(includeOrigen, ec)) {
-        fs::copy(includeOrigen, cfg_.directorioSalida + "/include",
-                 fs::copy_options::recursive |
-                     fs::copy_options::overwrite_existing,
-                 ec);
-        if (ec) {
-            log("Error copiando las cabeceras de script: " + ec.message());
-            return false;
+    if (!empaquetarScriptsPrecompilados(buildDir)) {
+        return false;
+    }
+
+    // Copiar icono junto al binario para la ventana GLFW (Linux/Windows) y
+    // generar lanzador .desktop en Linux.
+    std::string nombreIconoExportado;
+    if (!cfg_.icono.rutaIcono.empty() && fs::is_regular_file(cfg_.icono.rutaIcono, ec)) {
+        std::string ext = fs::path(cfg_.icono.rutaIcono).extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        if (ext.empty()) ext = ".png";
+        // Para la ventana GLFW se copia la imagen (si no es .ico, que stb_image no decodifica).
+        const std::string nombreDestino = "icon" + ext;
+        fs::copy_file(cfg_.icono.rutaIcono, cfg_.directorioSalida + "/" + nombreDestino,
+                      fs::copy_options::overwrite_existing, ec);
+        if (!ec) {
+            if (ext != ".ico") nombreIconoExportado = nombreDestino;
+            log("Icono copiado a: " + nombreDestino);
+            if (cfg_.plataforma == Plataforma::Linux) {
+                std::string errDesktop;
+                if (IconoYFirmaExportacion::escribirLanzadorLinuxDesktop(
+                        cfg_.directorioSalida, cfg_.nombreProyecto,
+                        cfg_.nombreEjecutable, nombreDestino, errDesktop)) {
+                    log("Lanzador Linux .desktop generado con icono");
+                } else {
+                    log("Aviso lanzador .desktop: " + errDesktop);
+                }
+            }
+        } else {
+            log("Error copiando el icono: " + ec.message());
+            ec.clear();
         }
     }
 
+    // Firma digital del ejecutable (si se habilito).
+    if (cfg_.firma.habilitar) {
+        std::string errFirma;
+        const bool okFirma =
+            (cfg_.plataforma == Plataforma::Windows)
+                ? IconoYFirmaExportacion::firmarEjecutableWindows(
+                      exeDst, cfg_.firma, rutaLog_, errFirma)
+                : IconoYFirmaExportacion::firmarEjecutableLinux(
+                      exeDst, cfg_.firma, rutaLog_, errFirma);
+        if (!okFirma) {
+            log("Error al firmar el ejecutable: " + errFirma);
+            return false;
+        }
+        log(cfg_.plataforma == Plataforma::Windows
+                ? "Ejecutable Windows firmado digitalmente (Authenticode SHA-256)"
+                : "Ejecutable Linux firmado (.sha256 + firma GPG .asc)");
+    }
+
     // Manifiesto de arranque: main_juego.cpp lo lee junto al binario y arranca
-    // directo en modo juego (sin editor) sobre el proyecto exportado.
+    // directo en modo juego (sin editor) sobre el proyecto exportado, con la
+    // dimension y la camara activa configuradas en el proyecto.
+    const ConfigPersistence::Proyecto configProyecto =
+        ConfigPersistence::cargarProyecto(cfg_.nombreProyecto);
+    ConfigJuegoExportado::Datos manifiesto;
+    manifiesto.proyecto = cfg_.nombreProyecto;
+    manifiesto.modoJuego = true;
+    manifiesto.dimension = configProyecto.dimension;
+    // La camara con la que arranca el juego es la de su escena inicial.
+    manifiesto.camaraActivaId = camaraEscenaInicial_;
+    manifiesto.icono = nombreIconoExportado;
     if (!ConfigJuegoExportado::escribir(
             ConfigJuegoExportado::rutaPorDefecto(cfg_.directorioSalida),
-            cfg_.nombreProyecto, true)) {
+            manifiesto)) {
         log("No se pudo escribir JuegoExportado.json");
         return false;
     }
@@ -357,6 +434,10 @@ void GameExporter::finalizar(bool ok, const std::string& msg) {
     // El mensaje se escribe antes del indicador: quien vea que la
     // exportacion termino ve tambien el mensaje final.
     terminado_.store(true, std::memory_order_release);
-    cvEstado_.notify_all();
     if (cfg_.onFinalizado) cfg_.onFinalizado(ok, detalle);
+    {
+        std::lock_guard<std::mutex> bloqueo(mutexEstado_);
+        enCurso_.store(false, std::memory_order_release);
+    }
+    cvEstado_.notify_all();
 }

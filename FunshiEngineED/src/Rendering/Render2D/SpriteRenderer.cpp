@@ -27,6 +27,7 @@
 #include "../../Assets/Mallas/Mesh.h"
 #include "../../Assets/Mallas/Primitivas2D.h"
 #include "../../Assets/Imagenes/TextureManager.h"
+#include "../../Configuracion/EditorConfig.h"
 #include "../Shaders/ShaderProgram.h"
 #include "../Shaders/GestorShaders.h"
 #include "../Texturas/TextureGL.h"
@@ -89,23 +90,35 @@ bool SpriteRenderer::inicializar() {
     return true;
 }
 
-bool SpriteRenderer::enlazarTextura(const std::string& path) {
-    if (path.empty() || texturasFallidas_.count(path) != 0) return false;
-    if (!textureManager_) return false;
+bool SpriteRenderer::enlazarTextura(const std::string& path, bool filtroCercano) {
+    if (path.empty() || !textureManager_) return false;
+    if (textureManager_->version() != versionTexturas_) {
+        gpuTexturas_.clear();
+        texturasFallidas_.clear();
+        versionTexturas_ = textureManager_->version();
+    }
+    const std::string rutaResuelta = EditorConfig::absolutizarRuta(path);
+    if (texturasFallidas_.count(rutaResuelta) != 0) return false;
     try {
-        std::shared_ptr<const Image> image = textureManager_->getTexture(path);
-        auto it = gpuTexturas_.find(image.get());
+        std::shared_ptr<const Image> image = textureManager_->getTexture(rutaResuelta);
+        const std::uintptr_t clave =
+            (reinterpret_cast<std::uintptr_t>(image.get()) << 1u) |
+            (filtroCercano ? 1u : 0u);
+        auto it = gpuTexturas_.find(clave);
         if (it == gpuTexturas_.end()) {
             if (!backend_) return false;
             auto gpu = std::make_unique<TextureGL>(*backend_);
-            gpu->upload(*image);
-            it = gpuTexturas_.emplace(image.get(), std::move(gpu)).first;
+            const auto filtro = filtroCercano
+                                    ? Rendering::Backend::TextureFilter::Nearest
+                                    : Rendering::Backend::TextureFilter::Linear;
+            gpu->upload(*image, filtro, true);
+            it = gpuTexturas_.emplace(clave, std::move(gpu)).first;
         }
         it->second->bindUnit(0);
         shader_->setInt("uTexture", 0);
         return true;
     } catch (const std::exception& e) {
-        texturasFallidas_.insert(path); // no reintentar por frame
+        texturasFallidas_.insert(rutaResuelta); // no reintentar por frame
         registrarExcepcionDiagnostica("Rendering/SpriteRenderer", e,
                                       NivelDiagnostico::Advertencia);
         std::cerr << "[SpriteRenderer] Textura '" << path << "': " << e.what()
@@ -118,10 +131,11 @@ bool SpriteRenderer::dibujar(const SpriteDraw& sprite) {
     if (!sprite.model || !sprite.view || !sprite.projection) return false;
     if (!inicializar()) return false;
 
-    const bool conTextura = sprite.rutaTextura && sprite.rutaTextura[0] != '\0' &&
-                            enlazarTextura(sprite.rutaTextura);
-
     shader_->use();
+
+    const bool conTextura =
+        sprite.rutaTextura && sprite.rutaTextura[0] != '\0' &&
+        enlazarTextura(sprite.rutaTextura, sprite.filtroCercano);
 
     glm::mat4 model = glm::make_mat4(sprite.model);
     if (sprite.tamano) {
@@ -129,11 +143,7 @@ bool SpriteRenderer::dibujar(const SpriteDraw& sprite) {
         // columnas X e Y de la matriz mundo (la escala del Transform ya viene
         // incluida en ella).
         model[0] *= sprite.tamano[0];
-        model[1] *= sprite.tamano[0];
-        model[2] *= sprite.tamano[0];
-        model[4] *= sprite.tamano[1];
-        model[5] *= sprite.tamano[1];
-        model[6] *= sprite.tamano[1];
+        model[1] *= sprite.tamano[1];
     }
 
     shader_->setMat4("uModel", model);
@@ -148,6 +158,7 @@ bool SpriteRenderer::dibujar(const SpriteDraw& sprite) {
 
     if (!backend_) return false;
     auto& backend = *backend_;
+    backend.setBlendMode(Backend::BlendMode::Alpha);
     backend.setBlendEnabled(true);
     // Depth test on (de applyBaseState) + depth mask off: los sprites no
     // escriben z-buffer, asi el orden de dibujo (Z creciente, atras->adelante)

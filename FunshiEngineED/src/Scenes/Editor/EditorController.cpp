@@ -21,10 +21,16 @@
 #include "../Registro/SceneRegistry.h"
 #include "../../Fisicas/PhysicsEngine.h"
 #include "../../Objetos/ClonadorObjetos.h"
+#include "../../Objetos/PortapapelesComponente.h"
 #include "../../Objetos/GameObject.h"
 #include "../../Objetos/NombreUnico.h"
+#include "../../Objetos/Componentes/Juego2D/Tilemap.h"
+#include "../../Objetos/Componentes/Nucleo/CatalogoComponentes.h"
 #include "../../Objetos/Componentes/Render/Model.h"
 #include "../../Objetos/Componentes/RigidBody/RigidBody.h"
+#include "../../Objetos/Componentes/Colliders/TerrenoCollider.h"
+#include "../../Objetos/Componentes/Colliders/TilemapCollider.h"
+#include "../../Estructuras/ListasEnlazadas/ListasDoblementeEnlazada/ListaDE.h"
 #include "../../Objetos/PrefabLibrary.h"
 #include "../../Objetos/Prefab.h"
 #include "../../Events/EventBus.h"
@@ -46,7 +52,12 @@ EditorController::EditorController(SceneRegistry* value, PhysicsEngine* world,
     : scene(value), physics(world), events(bus), assets(assetsManager),
       prefabLibrary(new PrefabLibrary(), PrefabLibraryDeleter()) {}
 
-void EditorController::setScene(SceneRegistry* value) noexcept { scene = value; }
+void EditorController::setScene(SceneRegistry* value) noexcept {
+    scene = value;
+    selected = nullptr;
+    seleccion_.clear();
+    clearGizmoTarget();
+}
 void EditorController::setPhysics(PhysicsEngine* value) noexcept { physics = value; }
 void EditorController::setEventBus(EventBus* value) noexcept { events = value; }
 void EditorController::setAssetManager(AssetManager* value) noexcept {
@@ -72,8 +83,11 @@ GameObject* EditorController::createGameObject(std::unique_ptr<GameObject> objec
     if (Model* model = object->getComponent<Model>())
         model->setAssetManager(assets);
     GameObject* created = scene ? scene->createObject(std::move(object), parent) : nullptr;
-    if (created && events)
-        events->publish({SceneEventType::ObjectCreated, created, parent});
+    if (created && events) {
+        events->publish({SceneEventType::ObjectCreated, created->getHandle(),
+                         parent ? parent->getHandle() : ObjetoHandle{},
+                         created->getId()});
+    }
     return created;
 }
 
@@ -83,23 +97,15 @@ bool EditorController::deleteGameObject(GameObject* object) {
         clearScene();
         return true;
     }
-    if (physics && object) {
-        if (RigidBody* body = object->getComponent<RigidBody>())
-            physics->removeRigidBody(body);
-    }
-    if (events)
-        events->publish({SceneEventType::ObjectDeleted, object, nullptr});
-    // La seleccion no debe apuntar a un objeto que se va a liberar.
-    if (selected == object) {
-        selected = nullptr;
-        if (events)
-            events->publish({SceneEventType::ObjectSelected, nullptr, nullptr});
-    }
-    // Un objeto borrado puede ser el owner de un gizmo en curso: desarmarlo
-    // evita punteros colgantes en el gizmo del collider.
-    if (gizmoTarget.owner == object) clearGizmoTarget();
-    const bool deleted = scene->deleteObject(object);
-    return deleted;
+    // Mismo camino que el borrado con deshacer: saca de la fisica los cuerpos
+    // de TODO el subarbol, suelta seleccion y gizmo si apuntan adentro, avisa
+    // cada objeto borrado y extrae el subarbol entero. Antes solo se quitaba
+    // el objeto: los hijos quedaban registrados (y sus cuerpos en la fisica).
+    std::vector<std::unique_ptr<GameObject>> subarbol = extraerSubarbol(object);
+    if (subarbol.empty()) return false;
+    // Preorden: se destruye de los hijos hacia el padre.
+    while (!subarbol.empty()) subarbol.pop_back();
+    return true;
 }
 
 bool EditorController::deleteObjectByID(int id) {
@@ -132,8 +138,12 @@ bool EditorController::reparentGameObject(GameObject* object, GameObject* parent
         // Queda anotado que reconstruirlo reinicia la velocidad: en edicion es
         // inofensivo, pero reparentar durante Play frena el objeto.
         refreshRigidBody(object);
-        if (events)
-            events->publish({SceneEventType::ObjectReparented, object, parent});
+        if (events) {
+            events->publish({SceneEventType::ObjectReparented,
+                             object ? object->getHandle() : ObjetoHandle{},
+                             parent ? parent->getHandle() : ObjetoHandle{},
+                             object ? object->getId() : -1});
+        }
     }
     return changed;
 }
@@ -170,6 +180,16 @@ void cuerposDeSubarbol(GameObject* raiz, std::vector<RigidBody*>& salida) {
     }
 }
 
+// Objetos del subarbol en preorden (la raiz primero).
+void objetosDeSubarbol(GameObject* raiz, std::vector<GameObject*>& salida) {
+    if (!raiz) return;
+    salida.push_back(raiz);
+    for (Entity* hijo : raiz->getChildEntities()) {
+        if (GameObject* hijoObjeto = dynamic_cast<GameObject*>(hijo))
+            objetosDeSubarbol(hijoObjeto, salida);
+    }
+}
+
 bool estaDentro(GameObject* nodo, GameObject* ancestro) {
     for (Entity* p = nodo ? nodo->getParentEntity() : nullptr; p;
          p = p->getParentEntity()) {
@@ -188,20 +208,31 @@ std::vector<std::unique_ptr<GameObject>> EditorController::extraerSubarbol(
         cuerposDeSubarbol(object, cuerpos);
         for (RigidBody* body : cuerpos) physics->removeRigidBody(body);
     }
-    // La seleccion no debe apuntar adentro de lo extraido (puntero colgante
-    // al restaurar en otro lado); el gizmo tampoco.
-    if (selected && (selected == object || estaDentro(selected, object))) {
-        selected = nullptr;
-        if (events)
-            events->publish({SceneEventType::ObjectSelected, nullptr, nullptr});
-    }
+    // La seleccion (simple o multiple) no debe apuntar adentro de lo extraido
+    // (puntero colgante al restaurar en otro lado); el gizmo tampoco.
+    depurarSeleccionSubarbol(object);
     if (gizmoTarget.owner &&
         (gizmoTarget.owner == object ||
          estaDentro(gizmoTarget.owner, object)))
         clearGizmoTarget();
-    if (events)
-        events->publish({SceneEventType::ObjectDeleted, object, nullptr});
+    // Capturar handles e IDs antes de extraer para emitir ObjectDeleted con
+    // la escena ya actualizada y sin exponer punteros a objetos extraidos.
+    std::vector<std::pair<ObjetoHandle, int>> avisosBaja;
+    if (events) {
+        std::vector<GameObject*> objetos;
+        objetosDeSubarbol(object, objetos);
+        avisosBaja.reserve(objetos.size());
+        for (auto it = objetos.rbegin(); it != objetos.rend(); ++it) {
+            if (*it) avisosBaja.emplace_back((*it)->getHandle(), (*it)->getId());
+        }
+    }
     auto nodos = scene->takeSubtree(object);
+    if (events) {
+        for (const auto& par : avisosBaja) {
+            events->publish(
+                {SceneEventType::ObjectDeleted, par.first, ObjetoHandle{}, par.second});
+        }
+    }
     return nodos;
 }
 
@@ -217,6 +248,11 @@ GameObject* EditorController::restaurarSubarbol(
         for (RigidBody* body : cuerpos) {
             if (body->getRigidBody()) physics->addRigidBody(body);
         }
+    }
+    if (events) {
+        events->publish({SceneEventType::ObjectCreated, cima->getHandle(),
+                         parent ? parent->getHandle() : ObjetoHandle{},
+                         cima->getId()});
     }
     return cima;
 }
@@ -244,10 +280,11 @@ void EditorController::clearScene() {
     }
     scene->clear();
     selected = nullptr;
+    seleccion_.clear();
     clearGizmoTarget();
     if (events) {
-        events->publish({SceneEventType::SceneCleared, nullptr, nullptr});
-        events->publish({SceneEventType::ObjectSelected, nullptr, nullptr});
+        events->publish({SceneEventType::SceneCleared, ObjetoHandle{}, ObjetoHandle{}, -1});
+        events->publish({SceneEventType::ObjectSelected, ObjetoHandle{}, ObjetoHandle{}, -1});
     }
 }
 
@@ -258,13 +295,18 @@ void EditorController::registerSceneRigidBodies() {
     if (objects && !objects->isEmpty()) {
         auto* position = objects->first();
         while (position) {
-            refreshRigidBody(position->getElement());
+            GameObject* obj = position->getElement();
+            if (obj && obj->getComponent<RigidBody>()) {
+                refreshRigidBody(obj);
+            }
             position = (position != objects->last())
                            ? objects->next(position)
                            : nullptr;
         }
     }
-    refreshRigidBody(scene->getRoot());
+    if (GameObject* root = scene->getRoot(); root && root->getComponent<RigidBody>()) {
+        refreshRigidBody(root);
+    }
 }
 
 void EditorController::refreshRigidBody(GameObject* object) {
@@ -290,23 +332,45 @@ void EditorController::refreshRigidBody(GameObject* object) {
     physics->addRigidBody(body);
 }
 
-void EditorController::selectObject(GameObject* object) {
-    // Nunca seleccionar un puntero que ya no pertenece a la escena.
-    if (object && scene && !scene->contains(object)) return;
-    // Un cambio de seleccion desarma el gizmo de componentes: el gizmo vuelve
-    // a editar el transform del objeto recien seleccionado. La guia de eje
-    // tambien se apaga: es la recta del objeto anterior, y dejarla prendida
-    // dibujaria un eje flotando donde ya no hay nada que mover.
-    if (selected != object) {
-        clearGizmoTarget();
-        clearGuiaEje();
+void EditorController::sincronizarTerrenos(ListaDE<GameObject*>* objetos) {
+    if (!objetos || objetos->isEmpty() || !physics) return;
+    auto* pos = objetos->first();
+    while (pos != nullptr) {
+        GameObject* objeto = pos->getElement();
+        pos = (pos == objetos->last()) ? nullptr : objetos->next(pos);
+        if (!objeto) continue;
+        auto* collider = objeto->getComponent<TerrenoCollider>();
+        RigidBody* body = objeto->getComponent<RigidBody>();
+        if (!collider || !body || !body->getRigidBody()) continue;
+        switch (collider->sincronizar()) {
+            case TerrenoCollider::Sincronizacion::AlDia:
+                break;
+            case TerrenoCollider::Sincronizacion::Region:
+                // La forma cambio en el lugar: el cuerpo vuelve a entrar al
+                // mundo para que se recalcule su caja y se suelten los
+                // contactos con los bloques viejos.
+                physics->removeRigidBody(body);
+                physics->addRigidBody(body);
+                break;
+            case TerrenoCollider::Sincronizacion::Completa:
+                refreshRigidBody(objeto);
+                break;
+        }
     }
-    selected = object;
-    if (events)
-        events->publish({SceneEventType::ObjectSelected, selected, nullptr});
 }
 
-void EditorController::clearSelection() { selectObject(nullptr); }
+void EditorController::sincronizarTilemaps(ListaDE<GameObject*>* objetos) {
+    if (!objetos || objetos->isEmpty()) return;
+    auto* pos = objetos->first();
+    while (pos != nullptr) {
+        GameObject* objeto = pos->getElement();
+        pos = (pos == objetos->last()) ? nullptr : objetos->next(pos);
+        if (!objeto) continue;
+        auto* collider = objeto->getComponent<TilemapCollider>();
+        if (!collider || !collider->sincronizar()) continue;
+        if (physics && objeto->getComponent<RigidBody>()) refreshRigidBody(objeto);
+    }
+}
 
 void EditorController::setGuiaEje(int eje) {
     guiaEje = (eje >= 0 && eje <= 2) ? eje : -1;
@@ -328,13 +392,20 @@ void EditorController::clearGizmoTarget() { gizmoTarget = GizmoTarget{}; }
 bool EditorController::addComponent(GameObject* object,
                                     std::unique_ptr<Component> component) {
     if (!scene || !scene->contains(object) || !component) return false;
+    const std::string tipo = nombreSimpleTipo(typeid(*component));
+    if (!CatalogoComponentes::instancia().puedeAgregar(*object, tipo)) return false;
     RigidBody* body = dynamic_cast<RigidBody*>(component.get());
+    if (Model* model = dynamic_cast<Model*>(component.get()))
+        model->setAssetManager(assets);
     object->addComponent(std::move(component));
     // En un proyecto 2D el cuerpo nace restringido al plano XY.
     if (body && proyectoEs2D()) body->fijarRestricciones2D();
     if (physics && body) physics->addRigidBody(body);
-    if (events)
-        events->publish({SceneEventType::ComponentStructureChanged, object, nullptr});
+    object->setDirty(true);
+    if (events) {
+        events->publish({SceneEventType::ComponentStructureChanged,
+                         object->getHandle(), ObjetoHandle{}, object->getId()});
+    }
     return true;
 }
 
@@ -367,9 +438,46 @@ std::unique_ptr<Component> EditorController::extraerComponente(
             physics->removeRigidBody(body);
     }
     std::unique_ptr<Component> extraido = object->extractComponent(component);
-    if (extraido && events)
-        events->publish({SceneEventType::ComponentStructureChanged, object, nullptr});
+    if (extraido && events) {
+        events->publish({SceneEventType::ComponentStructureChanged,
+                         object->getHandle(), ObjetoHandle{}, object->getId()});
+    }
     return extraido;
+}
+
+bool EditorController::aplicarBytesComponente(GameObject* object,
+                                              Component* target,
+                                              const std::vector<char>& bytes) {
+    if (!scene || !scene->contains(object) || !target || bytes.empty())
+        return false;
+    if (!object->getComponents() || !object->getComponents()->isElement(target))
+        return false;
+
+    RigidBody* body = dynamic_cast<RigidBody*>(target);
+    if (body && physics) physics->removeRigidBody(body);
+    if (Model* model = dynamic_cast<Model*>(target))
+        model->setAssetManager(assets);
+
+    const bool ok = PortapapelesComponente::aplicarBytes(*target, *object, bytes);
+    if (body) {
+        if (proyectoEs2D()) body->fijarRestricciones2D();
+        if (physics && body->getRigidBody()) physics->addRigidBody(body);
+    } else if (Collider* collider = dynamic_cast<Collider*>(target)) {
+        if (object->getComponent<RigidBody>())
+            refreshRigidBody(object);
+        else
+            collider->invalidateCollisionShape();
+    } else if (dynamic_cast<Transform*>(target)) {
+        if (RigidBody* rb = object->getComponent<RigidBody>())
+            rb->syncGameObjectToPhysics();
+    } else if (dynamic_cast<Tilemap*>(target)) {
+        if (TilemapCollider* tc = object->getComponent<TilemapCollider>()) {
+            tc->sincronizar();
+            if (object->getComponent<RigidBody>()) refreshRigidBody(object);
+        }
+    }
+    if (ok) object->setDirty(true);
+    return ok;
 }
 
 std::string EditorController::deshacer() {

@@ -17,6 +17,7 @@
     SPDX-License-Identifier: Apache-2.0
 */
 #include "SceneSerializerDetalle.h"
+#include "../Registro/PropiedadesEscenaRaiz.h"
 
 namespace {
 
@@ -118,8 +119,19 @@ bool SceneSerializer::load(
      *
      * de forma recursiva.
      */
+    struct GuardCargaLote {
+        SceneRegistry* reg = nullptr;
+        explicit GuardCargaLote(SceneRegistry* r) : reg(r) {
+            if (reg) reg->iniciarCargaLote();
+        }
+        ~GuardCargaLote() {
+            if (reg) reg->finalizarCargaLote();
+        }
+    };
+
     bool cargaCompleta = true;
     try {
+        GuardCargaLote guardLote(scene);
         loadPreOrder(file, nullptr, semiPath, cargaCompleta);
     } catch (const std::exception& excepcion) {
         publicarExcepcionEscena(diagnosticos, pathTxt, excepcion);
@@ -135,6 +147,9 @@ bool SceneSerializer::load(
         file.close();
         return false;
     }
+
+    // Escenas guardadas antes de PropiedadesEscena: la raiz no las trae.
+    PropiedadesEscenaRaiz::garantizar(*scene);
 
     if (file.bad()) {
         cargaCompleta = false;

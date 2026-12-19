@@ -33,10 +33,18 @@ GestorShaders::GestorShaders(Backend::IRenderBackend& backend)
 void GestorShaders::registrarIncorporados() {
     // Los shaders que usa el motor. El nombre es el que pide el codigo que
     // dibuja: si dos dibujantes usan el mismo GLSL, comparten el programa.
+    // Fragmentos que los shaders incorporan con #include "nombre".
+    registrarFragmento("iluminacion", kFragmentoIluminacion);
     registrarShader("malla", kDefaultVertexShader, kDefaultFragmentShader);
+    // Terreno (CDLOD): se ilumina igual que las mallas.
+    registrarShader("terreno", kTerrenoVertexShader, kTerrenoFragmentShader);
+    // Profundidad del terreno para los mapas de sombra.
+    registrarShader("terreno_profundidad", kTerrenoVertexShader,
+                    kTerrenoProfundidadFragmentShader);
     registrarShader("linea", kLineVertexShader, kLineFragmentShader);
     registrarShader("sprite", kSpriteVertexShader, kSpriteFragmentShader);
     registrarShader("particulas", kParticulasVertexShader, kParticulasFragmentShader);
+    registrarShader("ui3d", kUI3DVertexShader, kUI3DFragmentShader);
     registrarShader("cielo", kSkyVertexShader, kSkyFragmentShader);
     registrarShader("cubemap", kCubemapVertexShader, kCubemapFragmentShader);
     // Pases de profundidad del mapa de sombras: no colorea, solo deja la

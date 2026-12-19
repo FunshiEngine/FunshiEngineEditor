@@ -75,29 +75,72 @@ bool GizmoController::transformDistinguible(const EstadoTransform& a,
 
 void GizmoController::procesarSeleccion(ImGuiIO& io, CameraComponent* camara,
                                         ListaDE<GameObject*>* objetos) {
+    if (vpEnPanel_ && (!vpDrawList_ || vpW_ <= 1.0f || vpH_ <= 1.0f)) {
+        ImGuizmo::Enable(false);
+        return;
+    }
     const bool ortografica =
         camara &&
         camara->getProjection() == CameraComponent::Projection::Orthographic;
-    ImGuizmo::SetOrthographic(ortografica);
-    ImGuizmo::SetDrawlist(ImGui::GetForegroundDrawList());
-    ImGuizmo::SetRect(0.0f, 0.0f, io.DisplaySize.x, io.DisplaySize.y);
+    const float rx = vpEnPanel_ ? vpX_ : 0.0f;
+    const float ry = vpEnPanel_ ? vpY_ : 0.0f;
+    const float rw = (vpEnPanel_ && vpW_ > 1.0f) ? vpW_ : io.DisplaySize.x;
+    const float rh = (vpEnPanel_ && vpH_ > 1.0f) ? vpH_ : io.DisplaySize.y;
     ImGuizmo::BeginFrame();
+    const bool hayPopupAbierto =
+        ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    ImGuizmo::Enable(!hayPopupAbierto &&
+                     (vpEnPanel_ ? (vpHovered_ || arrastrando_) : !io.WantCaptureMouse));
+    ImGuizmo::SetOrthographic(ortografica);
+    ImGuizmo::SetDrawlist(vpDrawList_ ? vpDrawList_ : ImGui::GetBackgroundDrawList());
+    ImGuizmo::SetRect(rx, ry, rw, rh);
 
     // Seleccion de objetos con clic en la escena 3D: siempre activa, es el
     // disparador que enciende las interfaces de edicion (el mismo sistema que
     // activa el gizmo). Clic en zona vacia deselecciona y vuelve a la
     // navegacion libre (gizmo e interfaces se ocultan).
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        if (!io.WantCaptureMouse && !isCapturingInput()) {
+    // En el panel cuenta solo la imagen de la escena: un clic en la barra de
+    // arriba (Escritorio, Malla, Grilla...) no deselecciona.
+    const bool dentroImagen = io.MousePos.x >= rx && io.MousePos.x < rx + rw &&
+                              io.MousePos.y >= ry && io.MousePos.y < ry + rh;
+    const bool puedeSeleccionar =
+        !hayPopupAbierto &&
+        (vpEnPanel_ ? (vpHovered_ && dentroImagen) : !io.WantCaptureMouse);
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !cambioSeleccionBloqueado_) {
+        if (puedeSeleccionar && !isCapturingInput()) {
             GameObject* clicked =
                 pickObject(io.MousePos.x, io.MousePos.y, camara, objetos);
             if (clicked) {
-                if (seleccion_) seleccion_->setReturnableEntity(clicked);
+                if (io.KeyShift && controlador_) {
+                    controlador_->alternarSeleccion(clicked);
+                } else if (seleccion_) {
+                    seleccion_->setReturnableEntity(clicked);
+                }
                 if (operation_ == OperacionGizmo::Ninguna)
                     operation_ = OperacionGizmo::Trasladar;
-            } else {
+            } else if (!io.KeyShift) {
                 if (seleccion_) seleccion_->setReturnableEntity(nullptr);
             }
         }
+    }
+}
+
+void GizmoController::seleccionarEnPosicion(float mouseX, float mouseY,
+                                            bool conShift,
+                                            CameraComponent* camara,
+                                            ListaDE<GameObject*>* objetos) {
+    if (!camara || !objetos || cambioSeleccionBloqueado_ || isCapturingInput())
+        return;
+    GameObject* clicked = pickObject(mouseX, mouseY, camara, objetos);
+    if (clicked) {
+        if (conShift && controlador_) {
+            controlador_->alternarSeleccion(clicked);
+        } else if (seleccion_) {
+            seleccion_->setReturnableEntity(clicked);
+        }
+        if (operation_ == OperacionGizmo::Ninguna)
+            operation_ = OperacionGizmo::Trasladar;
+    } else if (!conShift) {
+        if (seleccion_) seleccion_->setReturnableEntity(nullptr);
     }
 }

@@ -22,12 +22,17 @@
 #include <map>
 
 #include "ManifiestoAssetsCore.h"
+#include "Objetos/Componentes/Efectos/AnimadorEsqueletico.h"
+#include "Objetos/Componentes/Efectos/AnimadorTransform.h"
+#include "Objetos/Componentes/Efectos/EmisorParticulas.h"
+#include "Objetos/Componentes/Interfaz/InterfaceComponent.h"
+#include "Objetos/Componentes/Interfaz/CanvasUI.h"
+#include "Objetos/Componentes/Juego2D/Animador2D.h"
 #include "Objetos/Componentes/Render/Material.h"
 #include "Objetos/Componentes/Render/Model.h"
 #include "Objetos/Componentes/Scripting/Script.h"
 #include "Objetos/Componentes/Render/Skybox.h"
 #include "Objetos/GameObject.h"
-#include "Objetos/Componentes/Render/Model.h"
 
 namespace {
 
@@ -63,6 +68,28 @@ EntradaAssets recogerDeObjeto(GameObject& objeto) {
                     entrada.caraMenosY = skybox->getCaraMenosY();
                     entrada.caraMasZ = skybox->getCaraMasZ();
                     entrada.caraMenosZ = skybox->getCaraMenosZ();
+                } else if (auto* interfaz =
+                               dynamic_cast<InterfaceComponent*>(componente)) {
+                    entrada.interfazHtml = interfaz->getRutaHtml();
+                } else if (auto* imagen = dynamic_cast<ImagenUI*>(componente)) {
+                    entrada.uiTexturas.push_back(imagen->datos().rutaTextura);
+                } else if (auto* emisor =
+                               dynamic_cast<EmisorParticulas*>(componente)) {
+                    entrada.particulasPerfil = emisor->rutaPerfil();
+                    entrada.particulasTextura = emisor->texturaParticula();
+                } else if (auto* animador =
+                               dynamic_cast<AnimadorTransform*>(componente)) {
+                    entrada.animacionClip = animador->rutaClip();
+                    if (!animador->rutaGrafoEstado().empty())
+                        entrada.animacionGrafo = animador->rutaGrafoEstado();
+                } else if (auto* anim2d =
+                               dynamic_cast<Animador2D*>(componente)) {
+                    if (!anim2d->rutaGrafoEstado().empty())
+                        entrada.animacionGrafo = anim2d->rutaGrafoEstado();
+                } else if (auto* animEsq =
+                               dynamic_cast<AnimadorEsqueletico*>(componente)) {
+                    if (!animEsq->rutaGrafoEstado().empty())
+                        entrada.animacionGrafo = animEsq->rutaGrafoEstado();
                 }
             }
             pos = (pos == componentes->last()) ? nullptr : componentes->next(pos);
@@ -156,6 +183,58 @@ int aplicarEnObjeto(GameObject& objeto, const EntradaAssets& entrada) {
                                             [skybox](const std::string& p) { skybox->setCaraMasZ(p); });
                     cambios += aplicarCampo(entrada.caraMenosZ, skybox->getCaraMenosZ(),
                                             [skybox](const std::string& p) { skybox->setCaraMenosZ(p); });
+                } else if (auto* interfaz =
+                               dynamic_cast<InterfaceComponent*>(componente)) {
+                    cambios += aplicarCampo(
+                        entrada.interfazHtml, interfaz->getRutaHtml(),
+                        [interfaz](const std::string& p) {
+                            interfaz->setRutaHtml(p);
+                        });
+                } else if (auto* imagen = dynamic_cast<ImagenUI*>(componente)) {
+                    if (!entrada.uiTexturas.empty()) {
+                        std::string& ruta = imagen->datos().rutaTextura;
+                        cambios += aplicarCampo(
+                            entrada.uiTexturas.front(), ruta,
+                            [&ruta](const std::string& p) { ruta = p; });
+                    }
+                } else if (auto* emisor =
+                               dynamic_cast<EmisorParticulas*>(componente)) {
+                    cambios += aplicarCampo(
+                        entrada.particulasPerfil, emisor->rutaPerfil(),
+                        [emisor](const std::string& p) {
+                            emisor->setRutaPerfil(p);
+                        });
+                    cambios += aplicarCampo(
+                        entrada.particulasTextura, emisor->texturaParticula(),
+                        [emisor](const std::string& p) {
+                            emisor->setTexturaParticula(p);
+                        });
+                } else if (auto* animador =
+                               dynamic_cast<AnimadorTransform*>(componente)) {
+                    cambios += aplicarCampo(
+                        entrada.animacionClip, animador->rutaClip(),
+                        [animador](const std::string& p) {
+                            animador->setRutaClip(p);
+                        });
+                    cambios += aplicarCampo(
+                        entrada.animacionGrafo, animador->rutaGrafoEstado(),
+                        [animador](const std::string& p) {
+                            animador->setRutaGrafoEstado(p);
+                        });
+                } else if (auto* anim2d =
+                               dynamic_cast<Animador2D*>(componente)) {
+                    cambios += aplicarCampo(
+                        entrada.animacionGrafo, anim2d->rutaGrafoEstado(),
+                        [anim2d](const std::string& p) {
+                            anim2d->setRutaGrafoEstado(p);
+                        });
+                } else if (auto* animEsq =
+                               dynamic_cast<AnimadorEsqueletico*>(componente)) {
+                    cambios += aplicarCampo(
+                        entrada.animacionGrafo, animEsq->rutaGrafoEstado(),
+                        [animEsq](const std::string& p) {
+                            animEsq->setRutaGrafoEstado(p);
+                        });
                 }
             }
             pos = (pos == componentes->last()) ? nullptr : componentes->next(pos);

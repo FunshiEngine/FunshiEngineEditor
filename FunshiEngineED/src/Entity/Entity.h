@@ -1,6 +1,7 @@
 #ifndef ENTITY_H
 #define ENTITY_H
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -39,10 +40,13 @@ protected:
     // (heap-use-after-free). El valor se sobrescribe en cada llamada, pero la
     // direccion es estable mientras la entidad viva.
     Transform globalTransformCache;
+    std::uint32_t versionSerializacionLectura_ = 1;
+    std::uint32_t flagsSerializacionLectura_ = 0;
 
     void clearComponents();
 
     // Atributos que son de la entidad concreta (id, nombre, estado, tag).
+    virtual std::uint32_t serializeFlags() const { return 0u; }
     virtual void serializeLocalAtributes() = 0;
     virtual void deserializeLocalAtributes() = 0;
 
@@ -63,6 +67,8 @@ protected:
     virtual void deserializeEntity();
 
 public:
+    static constexpr std::uint32_t kObjetoFlagNombreExtendido = 1u << 0;
+
     Entity();
     Entity(Entity* origin);
     virtual ~Entity();
@@ -81,8 +87,10 @@ public:
     void deleteComponent(Component* component);
     std::unique_ptr<Component> extractComponent(Component* component);
     Component* getComponentByName(const std::string& typeName);
-    bool hasComponent(const std::string& typeName);
+    const Component* getComponentByName(const std::string& typeName) const;
+    bool hasComponent(const std::string& typeName) const;
     ListaDE<Component*>* getComponents();
+    const ListaDE<Component*>* getComponents() const { return components.get(); }
 
     template <typename T>
     T* getComponent() {

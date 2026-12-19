@@ -26,6 +26,7 @@
 #include "../../Assets/Imagenes/Image.h"
 #include "../../Assets/Mallas/Mesh.h"
 #include "../../Assets/Imagenes/TextureManager.h"
+#include "../../Configuracion/EditorConfig.h"
 #include "../Shaders/ShaderProgram.h"
 #include "../Shaders/GestorShaders.h"
 #include "../Texturas/TextureGL.h"
@@ -36,14 +37,19 @@ TilemapRenderer::TilemapRenderer() = default;
 
 TilemapRenderer::~TilemapRenderer() = default;
 
-void TilemapRenderer::destruir() {
-    if (!backend_) return;
-    auto& backend = *backend_;
-    for (auto& entrada : mallas_) {
-        if (entrada.second.malla != Backend::kInvalidHandle)
-            backend.destroyMesh(entrada.second.malla);
+void TilemapRenderer::limpiarMallas() {
+    if (backend_) {
+        for (auto& entrada : mallas_) {
+            if (entrada.second.malla != Backend::kInvalidHandle) {
+                backend_->destroyMesh(entrada.second.malla);
+            }
+        }
     }
     mallas_.clear();
+}
+
+void TilemapRenderer::destruir() {
+    limpiarMallas();
     gpuTexturas_.clear();
     texturasFallidas_.clear();
     shader_.reset();
@@ -74,22 +80,28 @@ bool TilemapRenderer::inicializar() {
 }
 
 bool TilemapRenderer::enlazarTextura(const std::string& path) {
-    if (path.empty() || texturasFallidas_.count(path) != 0) return false;
-    if (!textureManager_) return false;
+    if (path.empty() || !textureManager_) return false;
+    if (textureManager_->version() != versionTexturas_) {
+        gpuTexturas_.clear();
+        texturasFallidas_.clear();
+        versionTexturas_ = textureManager_->version();
+    }
+    const std::string rutaResuelta = EditorConfig::absolutizarRuta(path);
+    if (texturasFallidas_.count(rutaResuelta) != 0) return false;
     try {
-        std::shared_ptr<const Image> image = textureManager_->getTexture(path);
+        std::shared_ptr<const Image> image = textureManager_->getTexture(rutaResuelta);
         auto it = gpuTexturas_.find(image.get());
         if (it == gpuTexturas_.end()) {
             if (!backend_) return false;
             auto gpu = std::make_unique<TextureGL>(*backend_);
-            gpu->upload(*image);
+            gpu->upload(*image, Rendering::Backend::TextureFilter::Nearest, true);
             it = gpuTexturas_.emplace(image.get(), std::move(gpu)).first;
         }
         it->second->bindUnit(0);
         shader_->setInt("uTexture", 0);
         return true;
     } catch (const std::exception& e) {
-        texturasFallidas_.insert(path);
+        texturasFallidas_.insert(rutaResuelta);
         registrarExcepcionDiagnostica("Rendering/TilemapRenderer", e,
                                       NivelDiagnostico::Advertencia);
         std::cerr << "[TilemapRenderer] Textura '" << path << "': " << e.what()
@@ -98,15 +110,18 @@ bool TilemapRenderer::enlazarTextura(const std::string& path) {
     }
 }
 
-bool TilemapRenderer::asegurarMalla(const void* id, const Mesh& malla,
+bool TilemapRenderer::asegurarMalla(std::uint64_t id, const Mesh& malla,
                                     std::uint64_t revision,
                                     Backend::Handle& outMalla,
                                     int& outIndices) {
+    const int numIndices = static_cast<int>(malla.indices.size());
     auto it = mallas_.find(id);
-    if (it != mallas_.end() && it->second.revision == revision) {
+    if (it != mallas_.end() && it->second.revision == revision &&
+        it->second.indices == numIndices &&
+        it->second.malla != Backend::kInvalidHandle && numIndices > 0) {
         outMalla = it->second.malla;
         outIndices = it->second.indices;
-        return outMalla != Backend::kInvalidHandle && outIndices > 0;
+        return true;
     }
 
     if (!backend_) return false;
@@ -117,9 +132,6 @@ bool TilemapRenderer::asegurarMalla(const void* id, const Mesh& malla,
         mallas_.erase(it);
     }
     if (malla.vertices.empty() || malla.indices.empty()) {
-        MallaCacheada entrada;
-        entrada.revision = revision;
-        mallas_[id] = entrada;
         outMalla = Backend::kInvalidHandle;
         outIndices = 0;
         return false;
@@ -133,14 +145,22 @@ bool TilemapRenderer::asegurarMalla(const void* id, const Mesh& malla,
     data.indices = malla.indices.data();
     data.indexCount = malla.indices.size();
 
+    const Backend::Handle handle = backend.createMesh(data);
+    if (handle == Backend::kInvalidHandle) {
+        // No cachear fallos de creacion para permitir reintento en el proximo frame.
+        outMalla = Backend::kInvalidHandle;
+        outIndices = 0;
+        return false;
+    }
+
     MallaCacheada entrada;
-    entrada.malla = backend.createMesh(data);
+    entrada.malla = handle;
     entrada.revision = revision;
-    entrada.indices = static_cast<int>(malla.indices.size());
+    entrada.indices = numIndices;
     outMalla = entrada.malla;
     outIndices = entrada.indices;
     mallas_[id] = entrada;
-    return outMalla != Backend::kInvalidHandle && outIndices > 0;
+    return outIndices > 0;
 }
 
 bool TilemapRenderer::dibujar(const TilemapDraw& draw) {
@@ -154,11 +174,12 @@ bool TilemapRenderer::dibujar(const TilemapDraw& draw) {
     if (!asegurarMalla(draw.id, *draw.malla, draw.revision, malla, indices))
         return false;
 
+    // Activar el shader ANTES de enlazarTextura (setInt requiere el programa activo).
+    shader_->use();
     const bool conTextura =
         draw.rutaTextura && draw.rutaTextura[0] != '\0' &&
         enlazarTextura(draw.rutaTextura);
 
-    shader_->use();
     shader_->setMat4("uModel", glm::make_mat4(draw.model));
     shader_->setMat4("uView", glm::make_mat4(draw.view));
     shader_->setMat4("uProjection", glm::make_mat4(draw.projection));
@@ -173,6 +194,9 @@ bool TilemapRenderer::dibujar(const TilemapDraw& draw) {
 
     if (!backend_) return false;
     auto& backend = *backend_;
+    backend.setDepthTestEnabled(true);
+    backend.setDepthFunc(Backend::kDepthFuncLess);
+    backend.setBlendMode(Backend::BlendMode::Alpha);
     backend.setBlendEnabled(true);
     backend.setDepthMask(false);
     backend.drawMesh(malla, 0, indices);

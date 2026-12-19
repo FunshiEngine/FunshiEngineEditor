@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "../../Configuracion/Apariencia.h"
+#include "../../Configuracion/AtajosTecladoEditor.h"
 #include "../../Configuracion/DimensionProyecto.h"
 #include "../../Localizacion/Localizacion.h"
 
@@ -82,6 +83,11 @@ public:
     DimensionProyecto getDimensionProyecto() const noexcept;
     void setDimensionProyecto(DimensionProyecto dimension);
 
+    // Carpeta padre donde crear el nuevo proyecto (vacia = carpeta Proyects/ por defecto).
+    const std::string& getUbicacionCrearProyecto() const noexcept;
+    void setUbicacionCrearProyecto(const std::string& ubicacion);
+    void limpiarUbicacionCrearProyecto() noexcept;
+
     const std::string& getNombreProyecto() const noexcept;
     void setNombreProyecto(const std::string& nombre);
 
@@ -90,6 +96,13 @@ public:
     // (MenuGUI::actualizarProyectos) desde el disco; la vista solo la muestra.
     const std::vector<std::string>& getProyectosDisponibles() const noexcept;
     void setProyectosDisponibles(const std::vector<std::string>& proyectos);
+
+    // Ultimos proyectos abiertos (hasta 4), priorizando el recien creado si hay.
+    const std::vector<std::string>& getProyectosRecientes() const noexcept;
+    void setProyectosRecientes(const std::vector<std::string>& proyectos);
+
+    const std::string& getUltimoProyectoCreado() const noexcept;
+    void setUltimoProyectoCreado(const std::string& nombre);
 
     // True si ya hay un proyecto con ese nombre en la lista. Coteja sin
     // distinguir mayusculas en Windows (su filesystem tampoco las distingue) y
@@ -112,12 +125,20 @@ public:
     void setProyectoAEliminar(const std::string& nombre);
     void limpiarProyectoAEliminar() noexcept;
 
-    // Importar proyecto (Configurar proyecto): la vista pide copiar la carpeta
-    // de un proyecto externo con un nombre; main hace la copia en disco y deja
-    // el resultado para mostrarlo. Carpeta vacia = sin pedido.
+    // Desvinculacion por click derecho: quita el proyecto de proyectos.json sin
+    // borrar sus archivos del disco. Vacia = sin solicitud pendiente.
+    const std::string& getProyectoADesvincular() const noexcept;
+    void setProyectoADesvincular(const std::string& nombre);
+    void limpiarProyectoADesvincular() noexcept;
+
+    // Importar proyecto (Configurar proyecto): la vista pide vincular en su
+    // ubicacion actual (copiar = false) o copiar a destinoPadre (copiar = true);
+    // main ejecuta la operacion y deja el resultado. Carpeta vacia = sin pedido.
     struct PedidoImportar {
         std::string carpeta;
         std::string nombre;
+        bool copiar = false;
+        std::string destinoPadre;
     };
     struct ResultadoImportar {
         bool hay = false;
@@ -126,7 +147,9 @@ public:
         std::string nombre;
     };
     const PedidoImportar& getImportacion() const noexcept;
-    void pedirImportacion(const std::string& carpeta, const std::string& nombre);
+    void pedirImportacion(const std::string& carpeta, const std::string& nombre,
+                          bool copiar = false,
+                          const std::string& destinoPadre = std::string());
     void limpiarImportacion() noexcept;
     const ResultadoImportar& getResultadoImportacion() const noexcept;
     void setResultadoImportacion(const ResultadoImportar& resultado);
@@ -159,10 +182,27 @@ public:
     float getVolumenMaestro() const noexcept;
     void setVolumenMaestro(float volumen);
 
+    // Escala de la interfaz: 0 = la del monitor (automatica); si no, el factor
+    // elegido (0.5 a 4). Se publica como EscalaInterfazCambio.
+    float getEscalaInterfaz() const noexcept;
+    void setEscalaInterfaz(float escala);
+
     // Perfil de apariencia (tema, modo B/N, acento de la UI y fondo 3D). La
     // vista Opciones lo edita y main lo aplica a ImGui y a la escena.
     const Apariencia& getApariencia() const noexcept;
     void setApariencia(const Apariencia& valor);
+
+    // Atajos y perfiles configurables del editor (global 3D/2D y por proyecto).
+    const MapaAtajosEditor& getAtajosEditor() const noexcept;
+    void setAtajosEditor(const MapaAtajosEditor& valor);
+    const GestorPerfilesAtajosEditor& getPerfilesAtajos() const noexcept;
+    void setPerfilesAtajos(const GestorPerfilesAtajosEditor& valor);
+
+    // Dimension y ruta conocidas de cada proyecto listado (cargadas por MenuGUI).
+    void setDimensionesProyectos(std::map<std::string, DimensionProyecto> dims);
+    DimensionProyecto getDimensionDeProyecto(const std::string& nombre) const noexcept;
+    void setRutasProyectos(std::map<std::string, std::string> rutas);
+    const std::string& getRutaDeProyecto(const std::string& nombre) const noexcept;
 
     // Vuelve idioma, sensibilidad y apariencia a los valores de fabrica (accion
     // "Restablecer configuracion" de Opciones). El nombre del proyecto se
@@ -182,6 +222,8 @@ public:
         SensibilidadMovimientoCamara,
         Apariencia,
         VolumenMaestro, // volumen maestro de efectos de sonido
+        EscalaInterfaz, // escala de la interfaz (0 = automatica)
+        AtajosEditor,   // atajos/teclas configurables del editor
         Reiniciar, // restablecerConfiguracion() completo
     };
     using OnCampoCambio = std::function<void(Campo)>;
@@ -193,12 +235,19 @@ private:
     SeccionConfig seccionConfig = SeccionConfig::CrearProyecto;
     AccionProyecto accionProyecto = AccionProyecto::Ninguna;
     DimensionProyecto dimensionProyecto = DimensionProyecto::TresD;
+    std::string ubicacionCrearProyecto;
     std::string nombreProyecto = "Nuevo Proyecto";
     std::vector<std::string> proyectosDisponibles;
+    std::vector<std::string> proyectosRecientes;
+    std::string ultimoProyectoCreado;
+    std::map<std::string, DimensionProyecto> dimensionesProyectos;
+    std::map<std::string, std::string> rutasProyectos;
     // Carpeta original en edicion por click derecho (vacia = confirmar normal).
     std::string proyectoARenombrar;
     // Carpeta pendiente de eliminacion (vacia = sin eliminacion registrada).
     std::string proyectoAEliminar;
+    // Proyecto pendiente de quitar del registro (sin borrar archivos).
+    std::string proyectoADesvincular;
     PedidoImportar importacion;
     ResultadoImportar resultadoImportacion;
     std::string idioma = "es";
@@ -208,7 +257,9 @@ private:
     // escena por SensibilidadMovimientoCambio.
     float sensibilidadMovimientoCamara = 1.0f;
     float volumenMaestro = 1.0f;
+    float escalaInterfaz = 0.0f;
     Apariencia apariencia;
+    GestorPerfilesAtajosEditor perfilesAtajos;
     // Un solo observador (la fachada). Puntero a funcion/closure NO propietario;
     // si no hay observador, no hacer nada.
     OnCampoCambio onCampoCambio;

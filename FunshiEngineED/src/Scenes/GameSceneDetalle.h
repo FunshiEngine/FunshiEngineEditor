@@ -21,7 +21,11 @@
 #define GAMESCENEDETALLE_H
 
 #include "GameScene.h"
+#include "Editor/RastreadorCambiosEscena.h"
+#include "Editor/VentanaAccionesJuegoGUI.h"
 #include "Juego/CameraFrameSafety.h"
+#include "Juego/CapaInterfazJuego.h"
+#include "Juego/GestorCamarasEscena.h"
 #include "Registro/SiembraEscena.h"
 #include "../GUIManager/GUIManager.h"
 #include "../Events/EditorEventBus.h"
@@ -30,9 +34,12 @@
 #include "../GUI/WindowNames.h"
 #include "../Objetos/Componentes/Escena/CameraComponent.h"
 #include "../Fisicas/PhysicsEngine.h"
+#include "../Fisicas/DetectorColisionesSinCuerpo.h"
 #include "../Fisicas/ContactoFisico.h"
 #include "../Iluminacion/LightSystem.h"
 #include "../Objetos/Componentes/Scripting/Script.h"
+#include "../Behaviour/ScriptRuntime.h"
+#include "../Hilos/TareasScript.h"
 #include "../Objetos/Componentes/Escena/Transform.h"
 #include "../Objetos/Componentes/Efectos/EmisorParticulas.h"
 #include "../Objetos/Componentes/Escena/Grid.h"
@@ -64,11 +71,13 @@
 #include "../Objetos/Componentes/Audio/AudioSource.h"
 #include "../Objetos/Componentes/Audio/Musica.h"
 #include "../Objetos/Componentes/Interfaz/InterfaceComponent.h"
-#include "../Objetos/Componentes/Interfaz/UIComponent.h"
+#include "../Objetos/Componentes/Interfaz/CanvasUI.h"
 #include "../Configuracion/EditorConfig.h"
 #include "Editor/GizmoController.h"
 #include "../Objetos/Componentes/Juego2D/Tilemap.h"
+#include "../Rendering/Terreno/TerrenoRenderer.h"
 #include "Juego/InterfacesJuego.h"
+#include "Juego/RecolectorCanvas.h"
 #include "Juego/OverlayInterfaces.h"
 #include "../Rendering/Render2D/UIRenderer.h"
 #include "../WebUI/WebUIRuntime.h"
@@ -80,12 +89,5 @@
 #include <cstdio>
 #include <filesystem>
 #include <chrono>
-
-// Duracion minima del overlay de carga de scripts: aunque la compilacion venga
-// de cache (instantanea) la barra se ve un instante, y al terminar deja un
-// aviso breve con el resultado para que el usuario no dependa de la consola.
-static constexpr float kOverlayProgresoMin = 0.7f;
-
-static constexpr float kOverlayResultadoSeg = 2.2f;
 
 #endif

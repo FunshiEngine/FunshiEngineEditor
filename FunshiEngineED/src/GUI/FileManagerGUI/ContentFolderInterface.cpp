@@ -18,11 +18,56 @@
 */
 #include "ContentFolderInterfaceDetalle.h"
 #include "../../Localizacion/Localizacion.h"
+#include "../EditorTexto/DocumentoTexto.h"
+#include "../../Configuracion/AppsPorExtension.h"
+#include "../../Events/EditorEventBus.h"
+#include "../Tema/Escala.h"
+#include "../Widgets/Widgets.h"
+#include "../Widgets/Busqueda.h"
+#include "../../Assets/Tipos/TiposArchivo.h"
+
+#include <algorithm>
+#include <cctype>
 
 using Localizacion::Texto;
 
+namespace {
+
+// Tipo que se muestra en gris debajo del nombre de cada tarjeta.
+std::string tipoLegible(const FileManager::EntradaDirectorio& entrada) {
+    if (entrada.esCarpeta) return Localizacion::tr(Texto::TipoCarpeta);
+    std::string ext = entrada.extension;
+    for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+    if (ext == ".mtl") return Localizacion::tr(Texto::TipoMaterial);
+    switch (TiposArchivo::clasificar(entrada.ruta)) {
+    case TipoArchivo::Prefab: return Localizacion::tr(Texto::TipoPrefab);
+    case TipoArchivo::Modelo3D: return Localizacion::tr(Texto::TipoModelo3D);
+    case TipoArchivo::Imagen: return Localizacion::tr(Texto::Imagen);
+    case TipoArchivo::Audio: return Localizacion::tr(Texto::Audio);
+    case TipoArchivo::Tileset: return Localizacion::tr(Texto::TipoTileset);
+    case TipoArchivo::PerfilParticulas: return Localizacion::tr(Texto::TipoParticulas);
+    case TipoArchivo::ClipAnimacion: return Localizacion::tr(Texto::TipoAnimacion);
+    case TipoArchivo::InterfazHtml: return Localizacion::tr(Texto::TipoInterfazHtml);
+    case TipoArchivo::ScriptCpp: return std::string(Localizacion::tr(Texto::Script)) + " C++";
+    case TipoArchivo::ScriptJava: return std::string(Localizacion::tr(Texto::Script)) + " Java";
+    case TipoArchivo::ScriptRust: return std::string(Localizacion::tr(Texto::Script)) + " Rust";
+    case TipoArchivo::ScriptKotlin: return std::string(Localizacion::tr(Texto::Script)) + " Kotlin";
+    case TipoArchivo::Proyecto: return Localizacion::tr(Texto::TipoProyecto);
+    case TipoArchivo::Desconocido: break;
+    }
+    // Sin tipo conocido: la extension en mayusculas (TXT, MTL, ...).
+    if (ext.size() > 1) {
+        std::string mayus = ext.substr(1);
+        for (char& c : mayus) c = (char)std::toupper((unsigned char)c);
+        return mayus;
+    }
+    return Localizacion::tr(Texto::Archivo);
+}
+
+}  // namespace
+
 ContentFolderInterface::ContentFolderInterface(bool stateGUI, FileManager* fileManager)
-    : GeneralUserInterface(WindowNames::ShowFolder, stateGUI, ImGuiWindowFlags_MenuBar),
+    : GeneralUserInterface(WindowNames::ShowFolder, stateGUI, ImGuiWindowFlags_None),
       fileManager(fileManager) {}
 
 void ContentFolderInterface::setIconosGUI(IconosGUI* iconosG) { iconosGUI = iconosG; }
@@ -33,6 +78,11 @@ void ContentFolderInterface::setEditorEventBus(EditorEventBus* bus) noexcept {
 
 void ContentFolderInterface::setStatusBar(StatusBarInterface* barra) noexcept {
     statusBar_ = barra;
+}
+
+void ContentFolderInterface::setConsultaArchivoAbierto(
+    std::function<int(const std::string&)> consulta) {
+    consultaArchivoAbierto_ = std::move(consulta);
 }
 
 void ContentFolderInterface::importarRutas(
@@ -59,23 +109,20 @@ void ContentFolderInterface::importarRutas(
     if (statusBar_ == nullptr) return;
 
     if (!resultado.errores.empty()) {
-        std::string mensaje = "No se pudo importar ";
-        if (resultado.copiados > 0) {
-            mensaje = "Se importaron " + std::to_string(resultado.copiados) +
-                       " elementos y ";
-        }
-        mensaje += resultado.errores.front();
+        std::string mensaje =
+            resultado.copiados > 0
+                ? Localizacion::formato(Texto::ImportadosConError, resultado.copiados,
+                                        resultado.errores.front().c_str())
+                : Localizacion::formato(Texto::NoSePudoImportar, resultado.errores.front().c_str());
         if (resultado.errores.size() > 1) {
-            mensaje += " (y " + std::to_string(resultado.errores.size() - 1) +
-                       " mas)";
+            mensaje += Localizacion::formato(Texto::YMas,
+                                             static_cast<int>(resultado.errores.size() - 1));
         }
         statusBar_->mostrarMensaje(mensaje);
         return;
     }
 
-    statusBar_->mostrarMensaje("Se importaron " +
-                                std::to_string(resultado.copiados) +
-                                " elementos en la carpeta visible.");
+    statusBar_->mostrarMensaje(Localizacion::formato(Texto::ImportadosN, resultado.copiados));
 }
 
 void ContentFolderInterface::atenderPegadoDelSistema(
@@ -90,8 +137,7 @@ void ContentFolderInterface::atenderPegadoDelSistema(
     if (portapapeles == nullptr) {
         if (statusBar_ != nullptr) {
             statusBar_->mostrarMensaje(
-                "El portapapeles del sistema no esta disponible en este "
-                "motor.");
+                Localizacion::tr(Texto::ElPortapapelesDelSistemaNo));
         }
         return;
     }
@@ -101,7 +147,7 @@ void ContentFolderInterface::atenderPegadoDelSistema(
         if (statusBar_ != nullptr) {
             statusBar_->mostrarMensaje(
                 motivo.empty()
-                    ? "El portapapeles del sistema no esta disponible."
+                    ? std::string(Localizacion::tr(Texto::PortapapelesNoDisponible))
                     : motivo);
         }
         return;
@@ -111,7 +157,7 @@ void ContentFolderInterface::atenderPegadoDelSistema(
     if (rutas.empty()) {
         if (statusBar_ != nullptr) {
             statusBar_->mostrarMensaje(
-                "El portapapeles del sistema no tiene archivos.");
+                Localizacion::tr(Texto::ElPortapapelesDelSistemaNo2));
         }
         return;
     }
@@ -138,19 +184,32 @@ std::string ContentFolderInterface::crearNuevoElemento() {
         // rutaVisible.
     } else {
         std::string nombre = nombreNuevo;
-        if (creandoScript || creandoScriptJava) {
-            const std::string ext = creandoScriptJava ? ".java" : ".cpp";
+        const bool esScriptNuevo = creandoScript || creandoScriptJava ||
+                                   creandoScriptRust || creandoScriptKotlin;
+        if (esScriptNuevo) {
+            const std::string ext =
+                creandoScriptJava
+                    ? ".java"
+                    : (creandoScriptRust
+                           ? ".rs"
+                           : (creandoScriptKotlin ? ".kt" : ".cpp"));
             if (nombre.find(ext) == std::string::npos) nombre += ext;
         }
 
         // Script componente usa la convencion <ClassName>.ext: la clase es el
         // nombre sin extension. La plantilla vive en FileManager.
         std::string contenido;
-        if (creandoScript || creandoScriptJava) {
+        if (esScriptNuevo) {
             std::string clase = nombre;
             const size_t dot = clase.find_last_of('.');
             if (dot != std::string::npos) clase = clase.substr(0, dot);
-            contenido = fileManager->plantillaScript(clase, creandoScriptJava);
+            const std::string lang =
+                creandoScriptJava
+                    ? "java"
+                    : (creandoScriptRust
+                           ? "rust"
+                           : (creandoScriptKotlin ? "kotlin" : "cpp"));
+            contenido = fileManager->plantillaScriptLenguaje(clase, lang);
         }
 
         const std::string ruta = destFolder + PATH_SEP + nombre;
@@ -164,6 +223,8 @@ std::string ContentFolderInterface::crearNuevoElemento() {
     creandoCarpeta = false;
     creandoScript = false;
     creandoScriptJava = false;
+    creandoScriptRust = false;
+    creandoScriptKotlin = false;
     memset(nombreNuevo, 0, sizeof(nombreNuevo));
     return std::string();  // sin error: el elemento quedo creado
 }
@@ -180,33 +241,44 @@ void ContentFolderInterface::recorrer(const std::string& path) {
         cacheMtime = mtime;
         if (!FileManager::listarDirectorio(path, cacheEntradas))
             cacheEntradas.clear();
+        cacheTipos.clear();
+        cacheTipos.reserve(cacheEntradas.size());
+        for (const FileManager::EntradaDirectorio& entrada : cacheEntradas)
+            cacheTipos.push_back(tipoLegible(entrada));
     }
 
-    // Dibujo del grid desde el cache (mismo layout del grid de iconos).
-    const float iconSize = 113.1f;
-    const float spacing = 16.0f;
-    const float stepX = iconSize + spacing;
-    const float altoTexto = ImGui::GetTextLineHeightWithSpacing();
-    const float altoCelda = iconSize + altoTexto;
+    // Tarjetas: cada entrada es una caja con su icono, el nombre y el tipo en
+    // gris. El tamano lo elige la barra del panel.
+    const float escala = std::clamp(tamanoTarjetas_, 0.5f, 2.0f);
+    const float anchoTarjeta = Ui::px(104.0f) * escala;
+    const float altoTarjeta =
+        Ui::px(72.0f) * escala + ImGui::GetTextLineHeight() * 2.0f + Ui::px(12.0f);
+    const float spacing = Ui::px(10.0f);
+    const float stepX = anchoTarjeta + spacing;
+    const float stepY = altoTarjeta + spacing;
 
+    ImGui::Dummy(ImVec2(0.0f, Ui::px(2.0f)));
     float xBase = ImGui::GetCursorPosX();
     float availX = ImGui::GetContentRegionAvail().x;
     int columnas = std::max(1, (int)((availX + spacing) / stepX));
     float yInicio = ImGui::GetCursorPosY();
 
+    const bool filtrando = !Busqueda::filtroVacio(filtro_);
+    size_t visibles = 0;
     for (size_t i = 0; i < cacheEntradas.size(); ++i) {
         const FileManager::EntradaDirectorio& entrada = cacheEntradas[i];
         const std::string& nombre = entrada.nombre;
+        if (filtrando && !Busqueda::coincide(nombre, filtro_)) continue;
         const std::string& fullPath = entrada.ruta;
         const bool esCarpeta = entrada.esCarpeta;
         const std::string& extension = entrada.extension;
-        size_t dot = nombre.find_last_of('.');
 
         std::string uniqueID = "##" + fullPath;
 
-        int fila = (int)(i / (size_t)columnas);
-        int col = (int)(i % (size_t)columnas);
-        ImGui::SetCursorPosY(yInicio + fila * altoCelda);
+        int fila = (int)(visibles / (size_t)columnas);
+        int col = (int)(visibles % (size_t)columnas);
+        ++visibles;
+        ImGui::SetCursorPosY(yInicio + fila * stepY);
         ImGui::SetCursorPosX(xBase + col * stepX);
 
         ImGui::BeginGroup();
@@ -217,23 +289,56 @@ void ContentFolderInterface::recorrer(const std::string& path) {
             icono = esCarpeta ? iconosGUI->getIconoCarpeta() : iconosGUI->getIconoPorExtension(extension);
         }
 
-        if (icono != ImTextureID_Invalid) {
-            ImVec4 baseButton = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
-            ImGui::PushStyleColor(ImGuiCol_Button, baseButton);
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(baseButton.x * 1.4f, baseButton.y * 1.4f, baseButton.z * 1.4f, baseButton.w));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(baseButton.x * 1.8f, baseButton.y * 1.8f, baseButton.z * 1.8f, baseButton.w));
+        const ImVec2 minimo = ImGui::GetCursorScreenPos();
+        const ImVec2 maximo(minimo.x + anchoTarjeta, minimo.y + altoTarjeta);
+        if (ImGui::InvisibleButton(uniqueID.c_str(), ImVec2(anchoTarjeta, altoTarjeta)))
+            seleccionado_ = fullPath;
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) seleccionado_ = fullPath;
+        const std::string& tipo = i < cacheTipos.size() ? cacheTipos[i] : std::string();
+        const int estadoAbierto =
+            (!esCarpeta && consultaArchivoAbierto_) ? consultaArchivoAbierto_(fullPath) : 0;
+        Widgets::tarjeta(minimo, maximo, icono, nombre.c_str(), tipo.c_str(),
+                         seleccionado_ == fullPath, ImGui::IsItemHovered(),
+                         estadoAbierto >= 1, estadoAbierto >= 2);
 
-            // Ignoramos el retorno de ImageButton (clic simple)
-            ImGui::ImageButton(uniqueID.c_str(), icono, ImVec2(iconSize, iconSize), ImVec2(0, 0), ImVec2(1, 1), ImVec4(0, 0, 0, 0));
-
-            ImGui::PopStyleColor(3);
-        } else {
-            const char* icon = esCarpeta ? "F" : "A";
-            ImGui::Button(icon, ImVec2(iconSize, iconSize));
-        }
-
-        // Menu contextual de la celda -> Renombrar / Eliminar (archivo o carpeta).
+        // Menu contextual de la celda -> Abrir / Configurar app / Renombrar / Eliminar.
         if (ImGui::BeginPopupContextItem("PopRenombrar")) {
+            if (!esCarpeta && DocumentoTexto::esEditable(fullPath)) {
+                const std::string extNorm = AppsPorExtension::normalizarExtension(extension);
+                const std::string appExt = AppsPorExtension::obtener(extNorm);
+                if (eventoArchivos_ && ImGui::MenuItem("Abrir en Editor de texto")) {
+                    EditorEvent ev;
+                    ev.type = EditorEventType::AbrirEnEditorTexto;
+                    ev.ruta = fullPath;
+                    eventoArchivos_->publish(ev);
+                    ImGui::CloseCurrentPopup();
+                }
+                if (!appExt.empty()) {
+                    const std::string lblApp =
+                        "Abrir con " + AppsPorExtension::nombreLegible(appExt);
+                    if (ImGui::MenuItem(lblApp.c_str())) {
+                        if (!FileManager::abrirConAppExterna(appExt, fullPath) && eventoArchivos_) {
+                            EditorEvent ev;
+                            ev.type = EditorEventType::AbrirEnEditorTexto;
+                            ev.ruta = fullPath;
+                            eventoArchivos_->publish(ev);
+                        }
+                        ImGui::CloseCurrentPopup();
+                    }
+                }
+                if (!extNorm.empty()) {
+                    const std::string lblConfig =
+                        "Establecer app por defecto (" + extNorm + ")...";
+                    if (ImGui::MenuItem(lblConfig.c_str())) {
+                        extensionConfigApp_ = extNorm;
+                        std::snprintf(comandoAppExtension_, sizeof(comandoAppExtension_), "%s",
+                                      appExt.c_str());
+                        abrirPopupAppExtension_ = true;
+                        ImGui::CloseCurrentPopup();
+                    }
+                }
+                ImGui::Separator();
+            }
             if (ImGui::MenuItem(Localizacion::etiqueta(Texto::Renombrar).c_str())) {
                 // El modal compartido se encarga del disco y del aviso a la
                 // escena; aca solo se le pasa el elemento y su nombre actual.
@@ -248,6 +353,29 @@ void ContentFolderInterface::recorrer(const std::string& path) {
                     ImGui::CloseCurrentPopup();
                 }
             } else {
+                if (eventoArchivos_ && (extension == ".png" || extension == ".jpg" ||
+                                        extension == ".jpeg" || extension == ".bmp" ||
+                                        extension == ".tga")) {
+                    if (ImGui::MenuItem("Editar en pestana Sprites")) {
+                        EditorEvent ev;
+                        ev.type = EditorEventType::AbrirEnEditorSprites;
+                        ev.ruta = fullPath;
+                        eventoArchivos_->publish(ev);
+                        ImGui::CloseCurrentPopup();
+                    }
+                    ImGui::Separator();
+                } else if (eventoArchivos_ &&
+                           nombre.size() > 15 &&
+                           nombre.compare(nombre.size() - 15, 15, ".animgraph.json") == 0) {
+                    if (ImGui::MenuItem("Abrir en pestana Animaciones")) {
+                        EditorEvent ev;
+                        ev.type = EditorEventType::AbrirEnAnimaciones;
+                        ev.ruta = fullPath;
+                        eventoArchivos_->publish(ev);
+                        ImGui::CloseCurrentPopup();
+                    }
+                    ImGui::Separator();
+                }
                 if (ImGui::MenuItem(Localizacion::etiqueta(Texto::EliminarArchivo).c_str())) {
                     archivoAEliminar = fullPath;
                     confirmarEliminarArchivo = true;
@@ -276,7 +404,35 @@ void ContentFolderInterface::recorrer(const std::string& path) {
             } else if (!esCarpeta) {
                 // Abre el archivo con la app predeterminada del sistema (la E/S
                 // nativa vive en FileManager; aqui solo se delega).
-                FileManager::abrirConAppPredeterminada(fullPath);
+                // Los archivos de texto y scripts se abren en el editor de
+                // texto del motor; el resto, con la app del sistema.
+                if (eventoArchivos_ &&
+                    nombre.size() > 15 &&
+                    nombre.compare(nombre.size() - 15, 15, ".animgraph.json") == 0) {
+                    EditorEvent abrir;
+                    abrir.type = EditorEventType::AbrirEnAnimaciones;
+                    abrir.ruta = fullPath;
+                    eventoArchivos_->publish(abrir);
+                } else if (eventoArchivos_ &&
+                           (extension == ".png" || extension == ".bmp" ||
+                            extension == ".tga")) {
+                    EditorEvent abrir;
+                    abrir.type = EditorEventType::AbrirEnEditorSprites;
+                    abrir.ruta = fullPath;
+                    eventoArchivos_->publish(abrir);
+                } else if (DocumentoTexto::esEditable(fullPath) && eventoArchivos_) {
+                    const std::string appExt = AppsPorExtension::obtener(extension);
+                    if (!appExt.empty() && FileManager::abrirConAppExterna(appExt, fullPath)) {
+                        // Abierto con la aplicacion externa configurada para esta extension.
+                    } else {
+                        EditorEvent abrir;
+                        abrir.type = EditorEventType::AbrirEnEditorTexto;
+                        abrir.ruta = fullPath;
+                        eventoArchivos_->publish(abrir);
+                    }
+                } else {
+                    FileManager::abrirConAppPredeterminada(fullPath);
+                }
             }
         }
 
@@ -333,19 +489,9 @@ void ContentFolderInterface::recorrer(const std::string& path) {
             }
         }
 
-        std::string nombreMostrado = (dot != std::string::npos && dot != 0) ? nombre.substr(0, dot) : nombre;
-        bool truncado = false;
-        if (ImGui::CalcTextSize(nombreMostrado.c_str()).x > iconSize) {
-            while (!nombreMostrado.empty() && ImGui::CalcTextSize((nombreMostrado + "...").c_str()).x > iconSize)
-                nombreMostrado.pop_back();
-            nombreMostrado += "...";
-            truncado = true;
-        }
-
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (iconSize - ImGui::CalcTextSize(nombreMostrado.c_str()).x) * 0.5f));
-        ImGui::Text("%s", nombreMostrado.c_str());
-
-        if (truncado && ImGui::IsItemHovered()) {
+        // El nombre puede quedar cortado en la tarjeta: completo al pasar.
+        if (ImGui::IsItemHovered() && !ImGui::GetDragDropPayload() &&
+            ImGui::CalcTextSize(nombre.c_str()).x > anchoTarjeta - Ui::px(12.0f)) {
             if (!esCarpeta && !extension.empty())
                 ImGui::SetTooltip(Localizacion::tr(Texto::NombreYTipo), nombre.c_str(), extension.c_str());
             else
@@ -354,5 +500,14 @@ void ContentFolderInterface::recorrer(const std::string& path) {
 
         ImGui::PopID();
         ImGui::EndGroup();
+    }
+    if (filtrando && visibles == 0) {
+        ImGui::SetCursorPosY(yInicio);
+        ImGui::TextDisabled("%s", Localizacion::tr(Texto::SinResultados));
+    } else if (visibles > 0) {
+        // Que el area desplazable llegue hasta la ultima fila.
+        const int filas = (int)((visibles + (size_t)columnas - 1) / (size_t)columnas);
+        ImGui::SetCursorPos(ImVec2(xBase, yInicio + filas * stepY - spacing));
+        ImGui::Dummy(ImVec2(0.0f, 0.0f));
     }
 }

@@ -19,8 +19,12 @@
 #include "Color.h"
 
 #include "../../GameObject.h"
+#include "../../../Scenes/Serializacion/AdaptadorFlujo.h"
+#include "funshi/escena/Componentes.h"
 
+#include <cstdint>
 #include <iostream>
+#include <variant>
 
 Color::Color() {
     range[0] = f1;
@@ -29,10 +33,21 @@ Color::Color() {
     range[3] = 1.0f;
 }
 
+namespace {
+constexpr std::uint32_t kColorMagic = 0x31524C43u; // "CLR1"
+constexpr std::uint32_t kColorVersion = 1u;
+constexpr std::uint32_t kColorPayloadV1 = 3u * sizeof(float);
+} // namespace
+
 void Color::serializeComponent(std::ofstream* file) {
-    file->write(reinterpret_cast<const char*>(&f1), sizeof(float));
-    file->write(reinterpret_cast<const char*>(&f2), sizeof(float));
-    file->write(reinterpret_cast<const char*>(&f3), sizeof(float));
+    if (!file || !file->is_open()) return;
+    file->write(reinterpret_cast<const char*>(&kColorMagic), sizeof(kColorMagic));
+    file->write(reinterpret_cast<const char*>(&kColorVersion),
+                sizeof(kColorVersion));
+    file->write(reinterpret_cast<const char*>(&kColorPayloadV1),
+                sizeof(kColorPayloadV1));
+    const float rgb[3] = {f1, f2, f3};
+    file->write(reinterpret_cast<const char*>(rgb), sizeof(rgb));
 }
 
 void Color::deserializeComponent(std::ifstream* file) {
@@ -40,14 +55,38 @@ void Color::deserializeComponent(std::ifstream* file) {
         std::cerr << "Error: archivo invalido o no abierto para lectura.\n";
         return;
     }
-    file->read(reinterpret_cast<char*>(&f1), sizeof(float));
-    file->read(reinterpret_cast<char*>(&f2), sizeof(float));
-    file->read(reinterpret_cast<char*>(&f3), sizeof(float));
-
-    range[0] = f1;
-    range[1] = f2;
-    range[2] = f3;
-    range[3] = 1.0f;
+    const std::streampos inicio = file->tellg();
+    std::uint32_t magic = 0u;
+    file->read(reinterpret_cast<char*>(&magic), sizeof(magic));
+    if (*file && magic == kColorMagic) {
+        std::uint32_t version = 0u;
+        std::uint32_t payloadLen = 0u;
+        file->read(reinterpret_cast<char*>(&version), sizeof(version));
+        file->read(reinterpret_cast<char*>(&payloadLen), sizeof(payloadLen));
+        if (!*file || version < 1u || payloadLen < kColorPayloadV1) {
+            file->setstate(std::ios::failbit);
+            return;
+        }
+        const std::streampos posDatos = file->tellg();
+        float rgb[3] = {0.0f, 0.0f, 0.0f};
+        file->read(reinterpret_cast<char*>(rgb), sizeof(rgb));
+        if (!*file) return;
+        setColor(rgb[0], rgb[1], rgb[2]);
+        if (posDatos != std::streampos(-1) && payloadLen > kColorPayloadV1) {
+            file->seekg(posDatos + static_cast<std::streamoff>(payloadLen));
+        }
+        return;
+    }
+    file->clear();
+    file->seekg(inicio);
+    funshi::escena::DatosComponente datos = funshi::escena::Color{};
+    if (!AdaptadorFlujo::leer(file, [&datos](funshi::escena::Lector& in) {
+            funshi::escena::leerDatos(in, datos);
+        })) {
+        return;
+    }
+    const auto& leido = std::get<funshi::escena::Color>(datos);
+    setColor(leido.rgb[0], leido.rgb[1], leido.rgb[2]);
 }
 
 void Color::setColor(const color cor) {

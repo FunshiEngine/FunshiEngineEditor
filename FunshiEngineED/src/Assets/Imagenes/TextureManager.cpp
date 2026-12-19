@@ -43,6 +43,7 @@ void TextureManager::putTexture(const std::string& path,
     if (!image || image->isEmpty())
         throw TextureLoadException(path, "no se puede registrar una imagen vacia");
     textures_[AssetPath::normalize(path)] = std::move(image);
+    ++version_;
 }
 
 bool TextureManager::containsTexture(const std::string& path) const {
@@ -53,15 +54,45 @@ size_t TextureManager::textureCount() const { return textures_.size(); }
 
 void TextureManager::removeTexture(const std::string& path) {
     textures_.erase(AssetPath::normalize(path));
+    ++version_;
+}
+
+void TextureManager::invalidarTextura(const std::string& path) {
+    textures_.erase(AssetPath::normalize(path));
+    ++version_;
 }
 
 void TextureManager::clearUnusedTextures() {
+    bool borradas = false;
     for (auto it = textures_.begin(); it != textures_.end();) {
-        if (it->second.use_count() == 1)
+        if (it->second.use_count() == 1) {
             it = textures_.erase(it);
-        else
+            borradas = true;
+        } else {
             ++it;
+        }
     }
+    if (borradas) ++version_;
+}
+
+void TextureManager::conservarSolo(
+    const std::unordered_set<std::string>& rutasActivas) {
+    std::unordered_set<std::string> normalizadas;
+    normalizadas.reserve(rutasActivas.size());
+    for (const std::string& ruta : rutasActivas) {
+        if (!ruta.empty()) normalizadas.insert(AssetPath::normalize(ruta));
+    }
+    bool borradas = false;
+    for (auto it = textures_.begin(); it != textures_.end();) {
+        if (it->second.use_count() == 1 &&
+            normalizadas.find(it->first) == normalizadas.end()) {
+            it = textures_.erase(it);
+            borradas = true;
+        } else {
+            ++it;
+        }
+    }
+    if (borradas) ++version_;
 }
 
 void TextureManager::setLoader(std::unique_ptr<ITextureLoader> loader) {

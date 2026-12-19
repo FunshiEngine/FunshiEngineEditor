@@ -25,7 +25,7 @@
 
 class GameObject;
 class InterfaceComponent;
-class UIComponent;
+class InterfazGrafica;
 
 // Recoleccion de las interfaces de juego (HUD) de una escena. Se extrae de
 // GameScene para poder probarla headless: es logica pura sobre la lista de
@@ -39,9 +39,10 @@ namespace InterfacesJuego {
 std::vector<InterfaceComponent*> recolectarDeEscena(
     ListaDE<GameObject*>* objetos);
 
-// Devuelve las interfaces NATIVAS activas de la escena (las que dibuja el
-// motor, sin navegador web), ordenadas por z igual que las web.
-std::vector<UIComponent*> recolectarUINativas(ListaDE<GameObject*>* objetos);
+// Devuelve los componentes unificados InterfazGrafica activos de la escena,
+// ordenados por z ascendente.
+std::vector<InterfazGrafica*> recolectarInterfacesGraficas(
+    ListaDE<GameObject*>* objetos);
 
 } // namespace InterfacesJuego
 

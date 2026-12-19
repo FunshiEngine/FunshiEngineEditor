@@ -28,13 +28,19 @@
 #include "Configuracion/EditorConfig.h"
 #include "Estructuras/ListasEnlazadas/ListasDoblementeEnlazada/ListaDE.h"
 #include "Objetos/Componentes/Audio/AudioSource.h"
+#include "Objetos/Componentes/Efectos/AnimadorEsqueletico.h"
+#include "Objetos/Componentes/Efectos/AnimadorTransform.h"
+#include "Objetos/Componentes/Efectos/EmisorParticulas.h"
+#include "Objetos/Componentes/Interfaz/InterfaceComponent.h"
+#include "Objetos/Componentes/Interfaz/CanvasUI.h"
+#include "Objetos/Componentes/Juego2D/Animador2D.h"
 #include "Objetos/Componentes/Render/Material.h"
 #include "Objetos/Componentes/Audio/Musica.h"
 #include "Objetos/Componentes/Render/Model.h"
+#include "Objetos/Componentes/Terreno/Terreno.h"
 #include "Objetos/Componentes/Scripting/Script.h"
 #include "Objetos/Componentes/Render/Skybox.h"
 #include "Objetos/GameObject.h"
-#include "Objetos/Componentes/Render/Model.h"
 
 namespace {
 
@@ -207,6 +213,60 @@ int paraSlotsDe(Component& componente, Operar&& operar) {
                           [skybox](const std::string& p) { skybox->setCaraMenosZ(p); });
         return cambios;
     }
+    if (auto* interfaz = dynamic_cast<InterfaceComponent*>(&componente)) {
+        return operar(interfaz->getRutaHtml(), [interfaz](const std::string& p) {
+            interfaz->setRutaHtml(p);
+        });
+    }
+    if (auto* imagen = dynamic_cast<ImagenUI*>(&componente)) {
+        std::string& ruta = imagen->datos().rutaTextura;
+        return operar(ruta, [&ruta](const std::string& p) { ruta = p; });
+    }
+    if (auto* emisor = dynamic_cast<EmisorParticulas*>(&componente)) {
+        int cambios = 0;
+        cambios += operar(emisor->rutaPerfil(), [emisor](const std::string& p) {
+            emisor->setRutaPerfil(p);
+        });
+        cambios += operar(emisor->texturaParticula(),
+                          [emisor](const std::string& p) {
+                              emisor->setTexturaParticula(p);
+                          });
+        return cambios;
+    }
+    if (auto* terreno = dynamic_cast<Terreno*>(&componente)) {
+        // El .ftern y la textura de cada capa.
+        int cambios = operar(terreno->getRutaDatos(), [terreno](const std::string& p) {
+            terreno->setRutaDatos(p);
+        });
+        for (int i = 0; i < terreno->cantidadCapas(); ++i) {
+            cambios += operar(terreno->capa(i).rutaTextura, [terreno, i](const std::string& p) {
+                terreno->setCapaTextura(i, p);
+            });
+            cambios += operar(terreno->capa(i).rutaNormal, [terreno, i](const std::string& p) {
+                terreno->setCapaNormal(i, p);
+            });
+        }
+        return cambios;
+    }
+    if (auto* animador = dynamic_cast<AnimadorTransform*>(&componente)) {
+        int cambios = operar(animador->rutaClip(), [animador](const std::string& p) {
+            animador->setRutaClip(p);
+        });
+        cambios += operar(animador->rutaGrafoEstado(), [animador](const std::string& p) {
+            animador->setRutaGrafoEstado(p);
+        });
+        return cambios;
+    }
+    if (auto* anim2d = dynamic_cast<Animador2D*>(&componente)) {
+        return operar(anim2d->rutaGrafoEstado(), [anim2d](const std::string& p) {
+            anim2d->setRutaGrafoEstado(p);
+        });
+    }
+    if (auto* animEsq = dynamic_cast<AnimadorEsqueletico*>(&componente)) {
+        return operar(animEsq->rutaGrafoEstado(), [animEsq](const std::string& p) {
+            animEsq->setRutaGrafoEstado(p);
+        });
+    }
     return 0;
 }
 
@@ -215,12 +275,6 @@ int paraSlotsDe(Component& componente, Operar&& operar) {
 template <typename Operar>
 int paraSlotsDeObjeto(GameObject& objeto, Operar&& operar) {
     int cambios = 0;
-    if (auto* modelo = objeto.getComponent<Model>()) {
-        cambios += operar(modelo->getPath(),
-                          [modelo](const std::string& p) {
-                              modelo->setPath(p);
-                          });
-    }
     auto* componentes = objeto.getComponents(); // propiedad del objeto
     if (componentes && !componentes->isEmpty()) {
         auto* pos = componentes->first();

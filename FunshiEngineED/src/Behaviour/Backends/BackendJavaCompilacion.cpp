@@ -18,7 +18,26 @@
 */
 #include "BackendJavaDetalle.h"
 
+#include <atomic>
+#include <cstdint>
+#include "../ManifiestoScriptsPrecompilados.h"
+
 namespace {
+
+// Fuentes del SDK de red, escenas, partida y eventos (Red, EscritorMensaje,
+// LectorMensaje, Escena, Partida, EventoColision, Evento, FiltroColision,
+// Eventos).
+std::vector<std::string> rutasSdkRed(const std::string& sdkDir) {
+    return {(fs::path(sdkDir) / "Red.java").string(),
+            (fs::path(sdkDir) / "EscritorMensaje.java").string(),
+            (fs::path(sdkDir) / "LectorMensaje.java").string(),
+            (fs::path(sdkDir) / "Escena.java").string(),
+            (fs::path(sdkDir) / "Partida.java").string(),
+            (fs::path(sdkDir) / "EventoColision.java").string(),
+            (fs::path(sdkDir) / "Evento.java").string(),
+            (fs::path(sdkDir) / "FiltroColision.java").string(),
+            (fs::path(sdkDir) / "Eventos.java").string()};
+}
 
 std::string firmarCaracter(const std::string& tipo) {
     if (tipo == "int") return "I";
@@ -60,25 +79,20 @@ void escribirSiCambia(const std::string& ruta, const std::string& contenido) {
 
 }  // namespace
 
-bool BackendJava::compilarYCargar(const std::string& fuente,
-                                  const std::string& nombreClase,
-                                  ComportamientoCargado& salida,
-                                  std::string& error) {
+bool asegurarSdkJavaCompilado(std::string& clasesDirOut,
+                              std::string& sdkDirOut,
+                              std::string& error) {
     std::error_code ec;
-    if (!fs::exists(fuente, ec)) {
-        error = "El fuente Java no existe:\n" + fuente;
-        return false;
-    }
-
     const std::string versionEsperada =
         std::to_string(MotorScript::versionRuntimeScript);
     const std::string cache =
         (fs::path(directorioCache()) / ("runtime_" + versionEsperada)).string();
     const std::string clasesDir = (fs::path(cache) / "clases").string();
     const std::string sdkDir = (fs::path(cache) / "sdk").string();
-    const std::string logPath = (fs::path(cache) / "javac.log").string();
+    const std::string logPath = (fs::path(cache) / "javac_sdk.log").string();
     const std::string versionSdk =
         (fs::path(sdkDir) / "runtime.version").string();
+
     fs::create_directories(sdkDir, ec);
     if (leerArchivo(versionSdk) != versionEsperada + "\n") {
         fs::remove_all(clasesDir, ec);
@@ -99,30 +113,124 @@ bool BackendJava::compilarYCargar(const std::string& fuente,
         error = "No se pudo crear el cache Java: " + ec.message();
         return false;
     }
-    escribirSiCambia((fs::path(sdkDir) / "Comportamiento.java").string(),
-                     SRC_COMPORTAMIENTO);
-    escribirSiCambia((fs::path(sdkDir) / "Nativo.java").string(), SRC_NATIVO);
-    escribirSiCambia((fs::path(sdkDir) / "Cargador.java").string(),
-                     SRC_CARGADOR);
+
+    const std::string sdkComportamiento =
+        (fs::path(sdkDir) / "Comportamiento.java").string();
+    const std::string sdkNativo = (fs::path(sdkDir) / "Nativo.java").string();
+    const std::string sdkCargador =
+        (fs::path(sdkDir) / "Cargador.java").string();
+    escribirSiCambia(sdkComportamiento, SRC_COMPORTAMIENTO);
+    escribirSiCambia(sdkNativo, SRC_NATIVO);
+    escribirSiCambia(sdkCargador, SRC_CARGADOR);
+    const std::vector<std::string> sdkRed = rutasSdkRed(sdkDir);
+    escribirSiCambia(sdkRed[0], SRC_RED);
+    escribirSiCambia(sdkRed[1], SRC_ESCRITOR_MENSAJE);
+    escribirSiCambia(sdkRed[2], SRC_LECTOR_MENSAJE);
+    escribirSiCambia(sdkRed[3], SRC_ESCENA);
+    escribirSiCambia(sdkRed[4], SRC_PARTIDA);
+    escribirSiCambia(sdkRed[5], SRC_EVENTO_COLISION);
+    escribirSiCambia(sdkRed[6], SRC_EVENTO);
+    escribirSiCambia(sdkRed[7], SRC_FILTRO_COLISION);
+    escribirSiCambia(sdkRed[8], SRC_EVENTOS);
+
+    const bool sdkListo =
+        fs::exists(fs::path(clasesDir) / "Comportamiento.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "Nativo.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "Cargador.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "Red.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "EscritorMensaje.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "LectorMensaje.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "Escena.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "Partida.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "EventoColision.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "Evento.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "FiltroColision.class", ec) &&
+        fs::exists(fs::path(clasesDir) / "Eventos.class", ec);
+    if (!sdkListo) {
+        const std::string javac = javacExe();
+        if (!ResolucionJdk::compiladorEjecutable(javac)) {
+            error = "No se encontro javac para compilar el SDK JVM: " + javac +
+                    contextoHerramientas(clasesDir);
+            return false;
+        }
+        // Los fuentes se escriben en UTF-8. Sin -encoding, javac anterior a
+        // JDK 18 los lee con la codificacion del sistema (cp1252 en Windows)
+        // y rompe acentos y emojis de los literales.
+        std::vector<std::string> argv = {
+            javac, "-encoding", "UTF-8", "-d", clasesDir, "-cp", clasesDir,
+            sdkComportamiento, sdkNativo, sdkCargador};
+        argv.insert(argv.end(), sdkRed.begin(), sdkRed.end());
+        if (Proceso::ejecutar(argv, logPath) != 0) {
+            error = "Error al compilar el SDK JVM:\n" + leerArchivo(logPath);
+            return false;
+        }
+    }
+
+    clasesDirOut = clasesDir;
+    sdkDirOut = sdkDir;
+    return true;
+}
+
+bool BackendJava::compilarYCargar(const std::string& fuente,
+                                  const std::string& nombreClase,
+                                  ComportamientoCargado& salida,
+                                  std::string& error) {
+    std::error_code ec;
+    {
+        std::string dirPrecomp;
+        std::string errManifiesto;
+        const std::string dirBase =
+            ManifiestoScriptsPrecompilados::directorioBaseRuntime();
+        if (ManifiestoScriptsPrecompilados::buscarArtefacto(
+                dirBase, fuente, nombreClase, "java",
+                MotorScript::versionRuntimeScript, dirPrecomp, errManifiesto)) {
+            const fs::path clasePath =
+                fs::path(dirPrecomp) / (nombreClase + ".class");
+            if (fs::is_regular_file(clasePath, ec) && !ec) {
+                if (!cargarClaseJvmEnComportamiento(dirPrecomp, nombreClase,
+                                                    fuente, "precompilado",
+                                                    "java", false, salida,
+                                                    error))
+                    return false;
+                salida.precompilado = true;
+                return true;
+            }
+        } else if (!errManifiesto.empty()) {
+            error = errManifiesto;
+            return false;
+        }
+    }
+
+    if (!fs::exists(fuente, ec)) {
+        error = "El fuente Java no existe:\n" + fuente;
+        return false;
+    }
+
+    std::string clasesDir;
+    std::string sdkDir;
+    if (!asegurarSdkJavaCompilado(clasesDir, sdkDir, error)) return false;
+    static std::atomic<std::uint64_t> contadorLogJava{1};
+    const std::string logPath =
+        (fs::path(clasesDir).parent_path() /
+         ("javac_" +
+          std::to_string(contadorLogJava.fetch_add(1, std::memory_order_relaxed)) +
+          ".log"))
+            .string();
 
     auto mtime = [](const std::string& r) {
         std::error_code e;
         auto t = fs::last_write_time(r, e);
         if (e) return std::string();
-        return std::to_string(t.time_since_epoch().count());
+        return std::to_string(static_cast<long long>(t.time_since_epoch().count()));
     };
 
     const std::string claseCompilada =
         (fs::path(clasesDir) / (nombreClase + ".class")).string();
     const std::string mtimeFuente = mtime(fuente);
-    // La clase esta vigente si existe y no es mas vieja que el fuente: la
-    // salida la comparten los componentes que apuntan al mismo .java, asi
-    // que manda la frescura del archivo, no el mtime que guarda cada
-    // componente (vacio en uno recien cargado), igual que en BackendCpp.
     auto claseVigente = [&]() {
         std::error_code ecClase;
         const auto tClase = fs::last_write_time(claseCompilada, ecClase);
-        if (ecClase) return false; // no existe o ilegible: hay que compilar
+        if (ecClase) return false;
         std::error_code ecFuente;
         const auto tFuente = fs::last_write_time(fuente, ecFuente);
         if (ecFuente) return false;
@@ -131,9 +239,6 @@ bool BackendJava::compilarYCargar(const std::string& fuente,
     const bool recompilar = !claseVigente();
     if (recompilar) {
         const std::string javac = javacExe();
-        // Un nombre suelto ("javac") lo resuelve el PATH de la maquina; una ruta
-        // absoluta que no existe no hay forma de ejecutarla, y el error de javac
-        // seria un "no se pudo ejecutar" sin decir que falta un JDK.
         if (!ResolucionJdk::compiladorEjecutable(javac)) {
             error = "No se encontro javac para compilar el script Java: " + javac +
                     "\n  hace falta un JDK (no un JRE) con bin/javac, o define "
@@ -145,14 +250,13 @@ bool BackendJava::compilarYCargar(const std::string& fuente,
             (fs::path(sdkDir) / "Comportamiento.java").string();
         const std::string sdkNativo = (fs::path(sdkDir) / "Nativo.java").string();
         const std::string sdkCargador = (fs::path(sdkDir) / "Cargador.java").string();
-        // Sin shell (H-3 nivel 2): javac recibe cada ruta como argumento
-        // propio y el log lo redirige Proceso por handles/fd. Se borra el
-        // envoltorio de comillas que cmd.exe se comia (y con el, el
-        // std::system entero).
-        const std::vector<std::string> argv = {
-            javac,          "-d",          clasesDir,     "-cp",
-            clasesDir,      sdkComportamiento, sdkNativo, sdkCargador,
-            fuente};
+        std::vector<std::string> argv = {
+            javac,     "-encoding",       "UTF-8",   "-d",       clasesDir,
+            "-cp",     clasesDir,         sdkComportamiento,     sdkNativo,
+            sdkCargador};
+        const std::vector<std::string> sdkRed = rutasSdkRed(sdkDir);
+        argv.insert(argv.end(), sdkRed.begin(), sdkRed.end());
+        argv.push_back(fuente);
         int rc = Proceso::ejecutar(argv, logPath);
         if (rc != 0) {
             error = "Error al compilar el script Java:\n" + leerArchivo(logPath);
@@ -160,6 +264,51 @@ bool BackendJava::compilarYCargar(const std::string& fuente,
         }
     }
 
+    return cargarClaseJvmEnComportamiento(clasesDir, nombreClase, fuente,
+                                          mtimeFuente, "java", false, salida,
+                                          error);
+}
+
+namespace {
+
+struct CacheClaseJvm {
+    jobject cargadorGlobal = nullptr;
+    jclass claseGlobal = nullptr;
+    jmethodID constructor = nullptr;
+    jmethodID iniciar = nullptr;
+    jmethodID actualizar = nullptr;
+    jmethodID detener = nullptr;
+    jmethodID colisionInicio = nullptr;
+    jmethodID colisionPersistencia = nullptr;
+    jmethodID colisionFin = nullptr;
+};
+
+std::unordered_map<std::string, CacheClaseJvm>& mapaCacheClasesJvm() {
+    static std::unordered_map<std::string, CacheClaseJvm> mapa;
+    return mapa;
+}
+
+}  // namespace
+
+void limpiarCacheClasesJvm(JNIEnv* env) {
+    auto& mapa = mapaCacheClasesJvm();
+    if (env) {
+        for (auto& [clave, entrada] : mapa) {
+            if (entrada.claseGlobal) env->DeleteGlobalRef(entrada.claseGlobal);
+            if (entrada.cargadorGlobal) env->DeleteGlobalRef(entrada.cargadorGlobal);
+        }
+    }
+    mapa.clear();
+}
+
+bool cargarClaseJvmEnComportamiento(const std::string& clasesDir,
+                                    const std::string& nombreClase,
+                                    const std::string& fuente,
+                                    const std::string& mtimeFuente,
+                                    const char* lenguaje,
+                                    bool incluirPrivadosKotlin,
+                                    ComportamientoCargado& salida,
+                                    std::string& error) {
     if (!arrancarJvm(clasesDir, error)) return false;
     JNIEnv* env = entorno();
     MarcoLocalJNI marcoLocal(env);
@@ -171,64 +320,100 @@ bool BackendJava::compilarYCargar(const std::string& fuente,
     }
     if (!registrarNativos(clasesDir, error)) return false;
 
-    // El classloader del sistema cachea cada clase por nombre y la JVM no la
-    // redefine aunque javac reescriba el .class; por eso FindClass no bastaria
-    // para el hot reload. Se carga cada script con una instancia FRESCA de un
-    // classloader hijo (child-first) que define la clase desde el binario
-    // recien compilado -> editar un .java aplica sin reiniciar el motor.
-    jclass claseCargador = env->FindClass("Cargador");
-    if (!claseCargador) {
-        error = "No se encontro el SDK 'Cargador' (classloader de hot reload)." +
-                contextoHerramientas(clasesDir) +
-                "\n  motivo:  " + detalleExcepcion(env);
-        return false;
-    }
-    jmethodID ctorCargador =
-        env->GetMethodID(claseCargador, "<init>", "(Ljava/lang/String;)V");
-    if (!ctorCargador) {
-        env->ExceptionClear();
-        error = "El SDK 'Cargador' no tiene constructor (String).";
-        return false;
-    }
-    jmethodID cargarDeCargador =
-        env->GetMethodID(claseCargador, "cargar",
-                         "(Ljava/lang/String;)Ljava/lang/Class;");
-    if (!cargarDeCargador) {
-        env->ExceptionClear();
-        error = "El SDK 'Cargador' no expone cargar(String).";
-        return false;
+    // Clave de cache por directorio de clases, nombre de clase y mtime del
+    // fuente: multiples instancias del mismo script comparten el ClassLoader y
+    // la clase definida; si el fuente cambia (hot reload), el mtime cambia y
+    // se crea un ClassLoader hijo fresco.
+    const std::string claveCache =
+        clasesDir + "\x1f" + nombreClase + "\x1f" + mtimeFuente;
+    auto& cacheClases = mapaCacheClasesJvm();
+    jclass clase = nullptr;
+    jmethodID constructor = nullptr;
+    auto itCache = cacheClases.find(claveCache);
+    if (itCache != cacheClases.end() && itCache->second.claseGlobal &&
+        itCache->second.constructor) {
+        clase = itCache->second.claseGlobal;
+        constructor = itCache->second.constructor;
+    } else {
+        jclass claseCargador = env->FindClass("Cargador");
+        if (!claseCargador) {
+            error = "No se encontro el SDK 'Cargador' (classloader de hot reload)." +
+                    contextoHerramientas(clasesDir) +
+                    "\n  motivo:  " + detalleExcepcion(env);
+            return false;
+        }
+        jmethodID ctorCargador =
+            env->GetMethodID(claseCargador, "<init>", "(Ljava/lang/String;)V");
+        if (!ctorCargador) {
+            env->ExceptionClear();
+            error = "El SDK 'Cargador' no tiene constructor (String).";
+            return false;
+        }
+        jmethodID cargarDeCargador =
+            env->GetMethodID(claseCargador, "cargar",
+                             "(Ljava/lang/String;)Ljava/lang/Class;");
+        if (!cargarDeCargador) {
+            env->ExceptionClear();
+            error = "El SDK 'Cargador' no expone cargar(String).";
+            return false;
+        }
+
+        jstring jBase = env->NewStringUTF(nuevoNombreUTF8(clasesDir).c_str());
+        jobject cargadorObj = env->NewObject(claseCargador, ctorCargador, jBase);
+        env->DeleteLocalRef(jBase);
+        if (!cargadorObj) {
+            error = "No se pudo crear el classloader hijo para '" + nombreClase +
+                    "'." + contextoHerramientas(clasesDir) +
+                    "\n  motivo:  " + detalleExcepcion(env);
+            return false;
+        }
+
+        jstring jNombre = env->NewStringUTF(nombreClase.c_str());
+        jclass claseLocal = static_cast<jclass>(
+            env->CallObjectMethod(cargadorObj, cargarDeCargador, jNombre));
+        env->DeleteLocalRef(jNombre);
+        if (!claseLocal) {
+            error = "No se encontro la clase Java '" + nombreClase +
+                    "' (¿el nombre de la clase coincide con el archivo?)." +
+                    contextoHerramientas(clasesDir) +
+                    "\n  motivo:  " + detalleExcepcion(env);
+            return false;
+        }
+        constructor = env->GetMethodID(claseLocal, "<init>", "()V");
+        if (!constructor) {
+            env->ExceptionClear();
+            error = "La clase Java '" + nombreClase + "' no tiene constructor vacio.";
+            return false;
+        }
+        CacheClaseJvm entrada;
+        entrada.cargadorGlobal = env->NewGlobalRef(cargadorObj);
+        entrada.claseGlobal = static_cast<jclass>(env->NewGlobalRef(claseLocal));
+        entrada.constructor = constructor;
+        entrada.iniciar = env->GetMethodID(claseLocal, "iniciar", "(J)V");
+        entrada.actualizar = env->GetMethodID(claseLocal, "actualizar", "(JD)V");
+        entrada.detener = env->GetMethodID(claseLocal, "detener", "(J)V");
+        entrada.colisionInicio =
+            env->GetMethodID(claseLocal, "colisionInicio", "(JJJ)V");
+        entrada.colisionPersistencia =
+            env->GetMethodID(claseLocal, "colisionPersistencia", "(JJJ)V");
+        entrada.colisionFin = env->GetMethodID(claseLocal, "colisionFin", "(JJJ)V");
+        if (!entrada.cargadorGlobal || !entrada.claseGlobal ||
+            !entrada.iniciar || !entrada.actualizar || !entrada.detener ||
+            !entrada.colisionInicio || !entrada.colisionPersistencia ||
+            !entrada.colisionFin || env->ExceptionCheck()) {
+            const std::string detalle = detalleExcepcion(env);
+            if (entrada.claseGlobal) env->DeleteGlobalRef(entrada.claseGlobal);
+            if (entrada.cargadorGlobal) env->DeleteGlobalRef(entrada.cargadorGlobal);
+            error = "La clase Java '" + nombreClase +
+                    "' debe exponer iniciar(long), actualizar(long,double) y "
+                    "detener(long)." +
+                    (detalle.empty() ? std::string() : "\n  motivo:  " + detalle);
+            return false;
+        }
+        itCache = cacheClases.emplace(claveCache, entrada).first;
+        clase = itCache->second.claseGlobal;
     }
 
-    jstring jBase = env->NewStringUTF(nuevoNombreUTF8(clasesDir).c_str());
-    jobject cargadorObj = env->NewObject(claseCargador, ctorCargador, jBase);
-    env->DeleteLocalRef(jBase);
-    if (!cargadorObj) {
-        error = "No se pudo crear el classloader hijo para '" + nombreClase +
-                "'." + contextoHerramientas(clasesDir) +
-                "\n  motivo:  " + detalleExcepcion(env);
-        return false;
-    }
-
-    jstring jNombre = env->NewStringUTF(nombreClase.c_str());
-    jclass clase = static_cast<jclass>(
-        env->CallObjectMethod(cargadorObj, cargarDeCargador, jNombre));
-    env->DeleteLocalRef(jNombre);
-    if (!clase) {
-        // Aqui es donde aparece el UnsupportedClassVersionError cuando el .class
-        // lo produjo un javac de otra version que la JVM que lo ejecuta: sin el
-        // motivo, el mensaje es indistinguible del de un .class que no existe.
-        error = "No se encontro la clase Java '" + nombreClase +
-                "' (¿el nombre de la clase coincide con el archivo?)." +
-                contextoHerramientas(clasesDir) +
-                "\n  motivo:  " + detalleExcepcion(env);
-        return false;
-    }
-    jmethodID constructor = env->GetMethodID(clase, "<init>", "()V");
-    if (!constructor) {
-        env->ExceptionClear();
-        error = "La clase Java '" + nombreClase + "' no tiene constructor vacio.";
-        return false;
-    }
     jobject objeto = env->NewObject(clase, constructor);
     if (!objeto) {
         env->ExceptionClear();
@@ -237,33 +422,24 @@ bool BackendJava::compilarYCargar(const std::string& fuente,
     }
 
     auto* datos = new DatosJava();
-    datos->iniciar = env->GetMethodID(clase, "iniciar", "(J)V");
-    datos->actualizar = env->GetMethodID(clase, "actualizar", "(JD)V");
-    datos->detener = env->GetMethodID(clase, "detener", "(J)V");
-    datos->colisionInicio =
-        env->GetMethodID(clase, "colisionInicio", "(JJJ)V");
-    datos->colisionPersistencia =
-        env->GetMethodID(clase, "colisionPersistencia", "(JJJ)V");
-    datos->colisionFin = env->GetMethodID(clase, "colisionFin", "(JJJ)V");
-    if (!datos->iniciar || !datos->actualizar || !datos->detener ||
-        !datos->colisionInicio || !datos->colisionPersistencia ||
-        !datos->colisionFin ||
-        env->ExceptionCheck()) {
-        const std::string detalle = detalleExcepcion(env);
-        delete datos;
-        error = "La clase Java '" + nombreClase +
-                "' debe exponer iniciar(long), actualizar(long,double) y "
-                "detener(long)." +
-                (detalle.empty() ? std::string() : "\n  motivo:  " + detalle);
-        return false;
-    }
+    datos->iniciar = itCache->second.iniciar;
+    datos->actualizar = itCache->second.actualizar;
+    datos->detener = itCache->second.detener;
+    datos->colisionInicio = itCache->second.colisionInicio;
+    datos->colisionPersistencia = itCache->second.colisionPersistencia;
+    datos->colisionFin = itCache->second.colisionFin;
 
-    // Reflexion de los campos publicos (no estaticos) -> SerializeField.
+    // Reflexion de campos -> SerializeField. En Java se leen los campos publicos
+    // (getFields); en Kotlin las propiedades `var` compilan a backing fields
+    // privados con getters/setters, asi que se usa getDeclaredFields saltando
+    // estaticos y sinteticos ($).
     std::vector<ReflejoScripts::DefCampo> campos;
     jclass claseClass = env->FindClass("java/lang/Class");
     jmethodID obtenerCampos =
         claseClass
-            ? env->GetMethodID(claseClass, "getFields",
+            ? env->GetMethodID(claseClass,
+                               incluirPrivadosKotlin ? "getDeclaredFields"
+                                                     : "getFields",
                                "()[Ljava/lang/reflect/Field;")
             : nullptr;
     jmethodID nombreClaseJava =
@@ -330,6 +506,13 @@ bool BackendJava::compilarYCargar(const std::string& fuente,
             static_cast<jstring>(env->CallObjectMethod(tipo, nombreClaseJava));
         const std::string nombre = leerCadena(env, jnombre);
         const std::string tipoNombre = leerCadena(env, jtipo);
+        if (!nombre.empty() && nombre[0] == '$') {
+            if (jnombre) env->DeleteLocalRef(jnombre);
+            if (jtipo) env->DeleteLocalRef(jtipo);
+            if (tipo) env->DeleteLocalRef(tipo);
+            env->DeleteLocalRef(campo);
+            continue;
+        }
 
         const std::string firma = firmarCaracter(tipoNombre);
         if (!firma.empty()) {
@@ -354,7 +537,7 @@ bool BackendJava::compilarYCargar(const std::string& fuente,
     env->DeleteLocalRef(claseModifier);
 
     datos->clase = static_cast<jclass>(env->NewGlobalRef(clase));
-    datos->cargador = env->NewGlobalRef(cargadorObj);
+    datos->cargador = env->NewGlobalRef(itCache->second.cargadorGlobal);
     if (!datos->clase || !datos->cargador) {
         const std::string detalle = detalleExcepcion(env);
         if (datos->clase) env->DeleteGlobalRef(datos->clase);
@@ -367,7 +550,7 @@ bool BackendJava::compilarYCargar(const std::string& fuente,
     }
 
     salida.fuente = fuente;
-    salida.lenguaje = "java";
+    salida.lenguaje = lenguaje ? lenguaje : "java";
     salida.artefacto = clasesDir;
     salida.manejador = jvm().jvm;
     salida.instancia = env->NewGlobalRef(objeto);

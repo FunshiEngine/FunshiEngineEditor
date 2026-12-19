@@ -19,7 +19,10 @@
 #ifndef EDITOR_CONTROLLER_H
 #define EDITOR_CONTROLLER_H
 
+template <typename E> class ListaDE;
+#include "HerramientaTerreno.h"
 #include "HerramientaTilemap.h"
+#include "ModoViewport.h"
 #include <functional>
 #include <memory>
 #include <vector>
@@ -67,10 +70,12 @@ private:
     // crea el controlador para que compartan meshes (Flyweight).
     AssetManager* assets = nullptr;
 
-    // Unica fuente de verdad de la seleccion del editor. GUI, gizmo e
-    // inspectores leen de aqui y publican cambios con selectObject() para que
-    // el resto de sistemas se sincronize via EventBus.
+    // Unica fuente de verdad de la seleccion del editor. `selected` es el
+    // objeto primario (ancla de gizmo e inspectores); `seleccion_` guarda la
+    // seleccion multiple ordenada (siempre contiene a `selected` cuando no es
+    // nulo).
     GameObject* selected = nullptr;
+    std::vector<GameObject*> seleccion_;
 
     // Objetivo del gizmo cuando NO es el transform del objeto seleccionado
     // (p. ej. el offset local de un collider). Se limpia al cambiar de
@@ -94,12 +99,18 @@ private:
     // Pintado de tiles en la escena: lo comparten el panel del Tilemap y la
     // escena, que ambos conocen al controlador.
     HerramientaTilemap herramientaTilemap;
+    // Pinceles del terreno: lo comparten el panel del Terreno y la escena.
+    HerramientaTerreno herramientaTerreno;
+    ModoViewport modoViewport_ = ModoViewport::Seleccion;
+    bool focoRetenido_ = false;
 
     // Biblioteca de prefabs (deleter definido en .cpp para evitar incluir header)
     std::unique_ptr<PrefabLibrary, PrefabLibraryDeleter> prefabLibrary;
 
     // true si el proyecto actual es 2D, segun el proveedor inyectado.
     bool proyectoEs2D() const;
+    void notificarCambioSeleccion(GameObject* anteriorPrimario);
+    void depurarSeleccionSubarbol(GameObject* raizSubarbol);
 
 public:
     EditorController(SceneRegistry* scene, PhysicsEngine* physics = nullptr,
@@ -146,6 +157,11 @@ public:
     // el componente vivo en vez de liberarlo. Null si no estaba.
     std::unique_ptr<Component> extraerComponente(GameObject* object,
                                                  Component* component);
+    // Aplica un snapshot binario de PortapapelesComponente sobre un componente
+    // existente de `object`, sincronizando fisica, mallas y tilemap de forma
+    // segura (retira el RigidBody viejo antes de deserializar).
+    bool aplicarBytesComponente(GameObject* object, Component* target,
+                                const std::vector<char>& bytes);
 
     // Registra los RigidBody de TODA la escena en el mundo de fisica. Al
     // deserializar una escena, los componentes se crean con GameObject::
@@ -163,11 +179,31 @@ public:
     // inicial (esfera/caja invisible mas grande/smaller) y la fisica choca
     // con esa forma stale.
     void refreshRigidBody(GameObject* object);
+    // Pone al dia la colision de los terrenos de la escena cuando cambian sus
+    // datos (pinceles, deshacer, CLI): los cambios por region rehacen solo sus
+    // bloques; el resto recrea la forma. Se llama una vez por frame.
+    void sincronizarTerrenos(ListaDE<GameObject*>* objetos);
+    // Reconstruye automaticamente la colision de los Tilemap cuando cambian
+    // sus celdas, capas o formas de colision por tile.
+    void sincronizarTilemaps(ListaDE<GameObject*>* objetos);
 
     // Seleccion del editor: unica fuente de verdad compartida por GUI y gizmo.
     GameObject* getSelectedObject() const noexcept { return selected; }
+    const std::vector<GameObject*>& getSeleccion() const noexcept {
+        return seleccion_;
+    }
+    std::size_t cantidadSeleccion() const noexcept { return seleccion_.size(); }
+    bool estaSeleccionado(const GameObject* object) const noexcept;
     // Valida que el objeto siga en la escena y propaga ObjectSelected.
     void selectObject(GameObject* object);
+    void agregarASeleccion(GameObject* object);
+    void quitarDeSeleccion(GameObject* object);
+    void alternarSeleccion(GameObject* object);
+    void seleccionarLista(const std::vector<GameObject*>& objetos,
+                          GameObject* primario = nullptr);
+    // Seleccion filtrada para operaciones en lote (sin raiz ni descendientes
+    // cuyo ancestro ya esta seleccionado).
+    std::vector<GameObject*> seleccionSinDescendientes() const;
     void clearSelection();
 
     // Objetivo del gizmo: si se setea un GizmoTarget, el gizmo de GameScene
@@ -195,6 +231,19 @@ public:
     // la vista pueda avisarlo en la barra de estado.
     GestorComandos* getGestorComandos() noexcept { return &gestorComandos; }
     HerramientaTilemap& getHerramientaTilemap() noexcept { return herramientaTilemap; }
+    HerramientaTerreno& getHerramientaTerreno() noexcept { return herramientaTerreno; }
+    ModoViewport getModoViewport() const noexcept { return modoViewport_; }
+    void setModoViewport(ModoViewport modo) noexcept { modoViewport_ = modo; }
+
+    // Un panel desplegado del inspector que retiene el foco (retieneFoco) lo
+    // avisa en cada frame que se dibuja; mientras tanto el clic en la escena no
+    // cambia la seleccion. tomarFocoRetenido devuelve el aviso y lo consume.
+    void retenerFoco() noexcept { focoRetenido_ = true; }
+    bool tomarFocoRetenido() noexcept {
+        const bool retenido = focoRetenido_;
+        focoRetenido_ = false;
+        return retenido;
+    }
     std::string deshacer();
     std::string rehacer();
     bool puedeDeshacer() const noexcept;

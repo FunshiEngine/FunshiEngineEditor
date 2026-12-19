@@ -33,9 +33,13 @@ enum class TipoArchivo {
     Audio,
     Tileset,
     PerfilParticulas,
+    ClipAnimacion,
+    GrafoAnimacion,
     InterfazHtml,
     ScriptCpp,
     ScriptJava,
+    ScriptRust,
+    ScriptKotlin,
     Proyecto,
 };
 

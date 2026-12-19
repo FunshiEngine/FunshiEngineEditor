@@ -20,13 +20,38 @@
 
 void GizmoController::dibujarYRastrear(ImGuiIO& io, CameraComponent* camara,
                                        bool modo2D) {
+    // Si el editor usa el panel Vista de escena y este esta oculto (p. ej.
+    // detras de la pestana del Editor de texto), apagar el gizmo en vez de
+    // caer al ForegroundDrawList (que lo pintaria atravesado sobre otros paneles).
+    if (vpEnPanel_ && (!vpDrawList_ || vpW_ <= 1.0f || vpH_ <= 1.0f)) {
+        apagar();
+        return;
+    }
+
     // Matrices de la vista activa: las necesita el gizmo (la pasada principal
     // ya las aplico por su cuenta; aca se recalculan para ImGuizmo). El aspect
     // se trunca igual que en GameScene cuando se pasa al renderer (fbW/fbH).
     float view[16], projection[16];
     camara->getViewMatrix(view);
-    const int fbW = static_cast<int>(io.DisplaySize.x);
-    const int fbH = static_cast<int>(io.DisplaySize.y);
+    const float rx = vpEnPanel_ ? vpX_ : 0.0f;
+    const float ry = vpEnPanel_ ? vpY_ : 0.0f;
+    const int fbW = static_cast<int>((vpEnPanel_ && vpW_ > 1.0f) ? vpW_ : io.DisplaySize.x);
+    const int fbH = static_cast<int>((vpEnPanel_ && vpH_ > 1.0f) ? vpH_ : io.DisplaySize.y);
+    if (fbW <= 0 || fbH <= 0) return;
+    ImGuizmo::BeginFrame();
+    const bool hayPopupAbierto =
+        ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    const bool puedeInteractuar =
+        !hayPopupAbierto &&
+        (vpEnPanel_ ? (vpHovered_ || arrastrando_) : (!io.WantCaptureMouse || arrastrando_));
+    ImGuizmo::Enable(puedeInteractuar);
+    ImGuizmo::SetOrthographic(
+        camara->getProjection() == CameraComponent::Projection::Orthographic);
+    // Nunca dibujar en ForegroundDrawList: sin panel SceneView (vista completa),
+    // BackgroundDrawList asegura que menus, popups y ventanas flotantes queden
+    // siempre encima del gizmo.
+    ImGuizmo::SetDrawlist(vpDrawList_ ? vpDrawList_ : ImGui::GetBackgroundDrawList());
+    ImGuizmo::SetRect(rx, ry, static_cast<float>(fbW), static_cast<float>(fbH));
     camara->getProjectionMatrix(
         projection, static_cast<float>(fbW) / static_cast<float>(fbH));
 
@@ -50,7 +75,8 @@ void GizmoController::dibujarYRastrear(ImGuiIO& io, CameraComponent* camara,
         // vieja (el puntero en si es estable: globalTransformCache del owner).
         if (target.owner)
             target.parentGlobal = target.owner->getGlobalTransform();
-    } else if (selected) {
+    } else if (selected && selected->getParentEntity()) {
+        // La raiz (la escena) no se mueve: no lleva gizmo.
         // Collider offset primero: si su transform local tiene el gizmo
         // encendido se edita el offset; si no, el transform del objeto.
         if (Collider* collider = selected->getComponent<Collider>()) {
@@ -154,10 +180,19 @@ void GizmoController::dibujarYRastrear(ImGuiIO& io, CameraComponent* camara,
         // escritura de vuelta al local.
         const ImGuizmo::MODE modoGizmo =
             global_ ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
+        if (vpEnPanel_ && vpDrawList_) {
+            vpDrawList_->PushClipRect(
+                ImVec2(rx, ry),
+                ImVec2(rx + static_cast<float>(fbW), ry + static_cast<float>(fbH)),
+                true);
+        }
         ImGuizmo::Manipulate(view, projection,
                              static_cast<ImGuizmo::OPERATION>(operacionEfectiva),
                              modoGizmo, matrix, nullptr,
                              nullptr, nullptr, nullptr);
+        if (vpEnPanel_ && vpDrawList_) {
+            vpDrawList_->PopClipRect();
+        }
         listo_ = true;
 
         // Arrastre del gizmo: UNA foto del transform al iniciar el drag (antes

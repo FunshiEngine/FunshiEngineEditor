@@ -79,6 +79,9 @@ std::string nombreIdioma(const std::string& codigo);
 // o el numero no existe, devuelve el del idioma 0. Nunca nullptr.
 const char* texto(std::size_t numeroIdioma, Texto texto);
 const char* texto(const std::string& codigoIdioma, Texto texto);
+// Cuantos textos deja vacios ese idioma (los que caen al idioma 0). El idioma
+// 0 y un numero fuera de rango dan 0.
+std::size_t textosSinTraducir(std::size_t numeroIdioma);
 
 // Nombre del texto en Textos.inc ("IniciarEstudio"); sirve como ID estable de
 // ImGui y para mensajes de diagnostico.
@@ -98,6 +101,10 @@ const char* tr(Texto texto);
 // etiqueta original para distinguir widgets con el mismo texto; si empieza con
 // "###" se usa tal cual como ID.
 std::string etiqueta(Texto texto, const char* sufijo = "");
+
+// printf con el texto vigente como formato: frases con datos ("Deshacer: %s")
+// en una sola entrada, sin pegar pedazos que otro idioma ordena distinto.
+std::string formato(Texto texto, ...);
 
 } // namespace Localizacion
 

@@ -33,7 +33,10 @@ class Component;
 class EditorController;
 class AudioEngine;
 class EventBus;
+class EditorEventBus;
 class IPreviewMaterial;
+class IconosGUI;
+class FileManager;
 
 class SettingsObjectInterface : public GeneralUserInterface {
 private:
@@ -41,13 +44,19 @@ private:
     std::string archivoSoltado_;
     GameObject* object;
     GameObject* tagBufferOwner_ = nullptr;
+    std::string tagSincronizado_;
     std::array<char, 128> tagBuffer_{};
     ListaDE<SettingsComponent*>* listaDESettingsComponent;
     EditorController* editor = nullptr;
     AudioEngine* audioMotor = nullptr;
     EventBus* events = nullptr;
+    EditorEventBus* editorEventBus_ = nullptr;
     // Iconos de componente (inyectado por la escena via GUIManager).
     IResolutorIconos* resolutorIconos_ = nullptr;
+    // Iconos de archivos y del objeto, y carpeta del proyecto para elegir
+    // assets desde los paneles (inyectados via GUIManager; pueden ser nullptr).
+    IconosGUI* iconosGUI_ = nullptr;
+    const FileManager* archivos_ = nullptr;
     // Vista previa de material (inyectado por la escena via GUIManager): la
     // esfera de muestra del panel del material. Puede ser nullptr.
     IPreviewMaterial* previewMaterial_ = nullptr;
@@ -102,11 +111,16 @@ public:
     // Canal de eventos de la escena: el inspector se suscribe para desvincularse
     // cuando el objeto inspeccionado se borra o se limpia la escena.
     void setEventBus(EventBus* bus);
+    void setEditorEventBus(EditorEventBus* bus) noexcept {
+        editorEventBus_ = bus;
+    }
     // Resolvedor de iconos de componente (dibuja el icono a la izquierda del
     // nombre). Puede ser nullptr: entonces los componentes se listan sin icono.
     void setResolutorIconos(IResolutorIconos* resolutor) {
         resolutorIconos_ = resolutor;
     }
+    void setIconosGUI(IconosGUI* iconos) { iconosGUI_ = iconos; }
+    void setArchivos(const FileManager* archivos) { archivos_ = archivos; }
     // Vista previa de material (la esfera de muestra). Puede ser nullptr:
     // entonces los paneles de material se dibujan sin vista previa.
     void setPreviewMaterial(IPreviewMaterial* preview) {

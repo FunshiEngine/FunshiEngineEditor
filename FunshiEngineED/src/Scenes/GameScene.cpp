@@ -25,13 +25,11 @@ GameScene::GameScene(GUIManager* manager, Rendering::Backend::IRenderBackend& ba
       phisics(std::make_unique<PhysicsEngine>()),
       assetManager(
           std::make_unique<AssetManager>(std::make_unique<AssimpMeshLoader>())),
-      // El gestor de shaders es el dueno de los programas: el renderer de la
-      // escena y los demas renderers le piden el programa por nombre.
-      gestorShaders(std::make_unique<Rendering::GestorShaders>(backend)),
-      sceneRenderer(std::make_unique<SceneRenderer>(backend)),
       textureManager(std::make_unique<TextureManager>(
           std::make_unique<StbImageLoader>())),
       resolvedorMateriales_(std::make_unique<ResolvedorMateriales>()),
+      gestorShaders(std::make_unique<Rendering::GestorShaders>(backend)),
+      sceneRenderer(std::make_unique<SceneRenderer>(backend)),
       editorController(
           std::make_unique<EditorController>(sceneRegistry.get(), phisics.get(),
                                               &events, assetManager.get())),
@@ -39,11 +37,12 @@ GameScene::GameScene(GUIManager* manager, Rendering::Backend::IRenderBackend& ba
           std::make_unique<SceneSerializer>(sceneRegistry.get(),
                                              editorController.get(),
                                              assetManager.get())),
-      // El backend real es miniaudio; si no hay device de audio, iniciar()
-      // devuelve false y el motor queda en modo mudo (todos los reproducir
-      // devuelven -1), sin romper nada: los clips existen pero no suenan.
       audioEngine(
-          std::make_unique<AudioEngine>(std::make_unique<MiniAudioBackend>())) {
+          std::make_unique<AudioEngine>(std::make_unique<MiniAudioBackend>())),
+      camaras_(std::make_unique<GestorCamarasEscena>(sceneRegistry.get(),
+                                                     editorController.get())),
+      interfazJuego_(std::make_unique<CapaInterfazJuego>(
+          backend_, textureManager.get())) {
     // En modo runtime (exportación de juego) managerGUI es nullptr: no hay
     // selecteableGUI, menuBarGUI ni gizmo. Solo se inicializa lo necesario
     // para el juego: física, render, scripts, audio.
@@ -55,6 +54,7 @@ GameScene::GameScene(GUIManager* manager, Rendering::Backend::IRenderBackend& ba
         managerGUI->bindScene(sceneRegistry.get(), editorController.get(), &events,
                               [this]() { return getDimensionProyecto(); });
         managerGUI->setAudioEngine(audioEngine.get());
+        managerGUI->setTextureManager(textureManager.get());
     }
     // El controlador restringe los cuerpos al plano cuando el proyecto es 2D;
     // lee la dimension viva de la escena por este proveedor.
@@ -71,6 +71,17 @@ GameScene::GameScene(GUIManager* manager, Rendering::Backend::IRenderBackend& ba
         // El menu del editor alterna LOCAL/GLOBAL del gizmo editando este mismo
         // bool (mismo patron que el boton play/stop con toggleBool).
         if (menuBarGUI) menuBarGUI->setGizmoGlobal(gizmoController_->direccionGizmoGlobal());
+        if (menuBarGUI)
+            menuBarGUI->setOperacionGizmo(
+                [this]() { return getGizmoOperation(); },
+                [this](OperacionGizmo operacion) {
+                    clearGuiaEje();
+                    setGizmoOperation(operacion);
+                });
+        if (menuBarGUI)
+            menuBarGUI->setModoViewport(
+                [this]() { return getModoViewport(); },
+                [this](ModoViewport modo) { setModoViewport(modo); });
     }
     // El renderer resuelve la textura de cada Material con el cache de imagenes
     // de la escena (un solo decode por archivo, imagen compartida).
@@ -80,44 +91,51 @@ GameScene::GameScene(GUIManager* manager, Rendering::Backend::IRenderBackend& ba
     sceneRenderer->setResolvedorMateriales(resolvedorMateriales_.get());
     // Los renderers piden los programas al gestor de shaders.
     sceneRenderer->setGestorShaders(gestorShaders.get());
-    // Vista previa de material: la esfera de muestra que pinta el panel del
-    // material. Usa el cache de imagenes de la escena (las texturas del
-    // material salen de ahi) y su propio renderer, con luces fijas: asi la
-    // vista previa no depende de las luces de la escena.
-    previewMaterial_ = std::make_unique<PreviewMaterial>(
-        backend_, gestorShaders.get(), textureManager.get());
-    if (managerGUI) managerGUI->setPreviewMaterial(previewMaterial_.get());
-    // Renderer del HUD nativo: usa el backend de la escena para subir a GPU las
-    // texturas de los widgets de imagen y el cache de imagenes de la escena
-    // para decodificarlas (un solo decode por archivo).
-    uiRenderer_ = std::make_unique<UIRenderer>(backend_);
-    uiRenderer_->setTextureManager(textureManager.get());
+    // Subsistemas exclusivos del editor: en el runtime exportado (managerGUI ==
+    // nullptr) no se instancian vista previa de material ni vigilante de disco.
+    if (managerGUI) {
+        previewMaterial_ = std::make_unique<PreviewMaterial>(
+            backend_, gestorShaders.get(), textureManager.get());
+        managerGUI->setPreviewMaterial(previewMaterial_.get());
+        rastreadorCambios_ = std::make_unique<RastreadorCambiosEscena>(
+            events, [this]() { return start; }, [this]() { return modoJuego; });
+    }
 }
 
 GameScene::~GameScene() {
+    rastreadorCambios_.reset();
     ReflejoScripts::fijarResolverObjetos(nullptr);
     ReflejoScripts::fijarResolverComponentes({});
     eliminarSnapshotSimulacion();
-    // Los renderers sueltan el gestor de shaders antes de que este muera: el
-    // renderer de lineas es un unico global y si guardara el puntero, al
-    // final del programa usaria un gestor ya destruido.
+    // Los renderers sueltan el gestor de shaders antes de que este muera.
     if (sceneRenderer) sceneRenderer->setGestorShaders(nullptr);
-    // Descarga las vistas web vivas antes de que muera la escena (con un backend
-    // real libera sus recursos; con el nulo es no-op).
-    overlayInterfaces_.vaciar();
-    // Libera las geometrias cacheadas del SceneRenderer (meshes SUV + grilla)
-    // si se llegaron a compilar. En el flujo normal main() crea GameScene con
-    // new y no la destruye antes de glfwTerminate, asi que esto es higiene
-    // defensiva (contexto GL vivo).
+    if (interfazJuego_) interfazJuego_->vaciar();
+    sceneViewTarget_.reset();
     if (sceneRenderer) sceneRenderer->destruir();
     if (editorController) editorController->clearScene();
     if (selecteableGUI) selecteableGUI->bindScene(nullptr, nullptr, nullptr);
 }
 
 void GameScene::configurarProyecto(const std::string& nombreProyecto) {
-    EditorConfig::asegurarEstructuraProyecto(nombreProyecto);
-    // No hay catalogo de audio: cada componente guarda la ruta del archivo que
-    // el usuario le asigno, y el motor reproduce esa ruta.
+    std::error_code ec;
+    std::filesystem::create_directories(
+        EditorConfig::directorioMemory(nombreProyecto), ec);
+    const std::string rutaAcciones =
+        EditorConfig::directorioMemory(nombreProyecto) + "/" +
+        MapaAccionesJuego::kNombreArchivoPorDefecto;
+    inputScripts.mapaAcciones().limpiar();
+    inputScripts.mapaAcciones().fijarRutaArchivoBase(rutaAcciones);
+    inputScripts.mapaAcciones().fijarRutaPerfil(rutaAcciones);
+    inputScripts.mapaAcciones().cargarDesdeArchivo(rutaAcciones, true);
+}
+
+bool GameScene::cargarAccionesJuego(const std::string& rutaArchivo,
+                                    bool esBase) {
+    return inputScripts.mapaAcciones().cargarDesdeArchivo(rutaArchivo, esBase);
+}
+
+bool GameScene::guardarAccionesJuego() const {
+    return inputScripts.mapaAcciones().guardarPerfil();
 }
 
 AudioEngine* GameScene::getAudioEngine() const noexcept {
@@ -129,33 +147,52 @@ AudioEngine* GameScene::getAudioEngine() const noexcept {
 // de reproduccion automatica. Al SALIR de play: detiene todo (evita colas de
 // audio en el editor). El motor se inyecta siempre, para que el inspector
 // pueda probar.
-void GameScene::sincronizarAudioPlay(bool entrarEnPlay) {
+void GameScene::sincronizarAudioPlay(bool entrarEnPlay, bool conservarMusica) {
     auto* gameObjects = getGameObjectsScene();
-    if (!gameObjects || gameObjects->isEmpty()) return;
-    Position<GameObject*>* pos = gameObjects->first();
-    while (pos && pos->getElement()) {
-        GameObject* objeto = pos->getElement();
-        if (AudioSource* source = objeto->getComponent<AudioSource>()) {
-            source->setMotor(audioEngine.get());
-            if (entrarEnPlay) {
-                if (source->isReproduccionAutomatica() && !source->isReproduciendo())
-                    source->reproducir();
-            } else {
-                source->detener();
+    // Con conservarMusica al entrar: si la escena trae musica propia pero
+    // ninguna arranca sola, la de antes se corta (sin musica propia, sigue).
+    Musica* musicaPropia = nullptr;
+    bool suenaMusicaPropia = false;
+    if (gameObjects && !gameObjects->isEmpty()) {
+        Position<GameObject*>* pos = gameObjects->first();
+        while (pos && pos->getElement()) {
+            GameObject* objeto = pos->getElement();
+            const bool activoEnJerarquia = objeto->estaActivoEnJerarquia();
+            if (AudioSource* source = objeto->getComponent<AudioSource>()) {
+                source->setMotor(audioEngine.get());
+                if (entrarEnPlay) {
+                    if (activoEnJerarquia && source->isReproduccionAutomatica() &&
+                        !source->isReproduciendo())
+                        source->reproducir();
+                } else {
+                    source->detener();
+                }
             }
-        }
-        // La musica lleva su propia lista de pistas: al entrar en play suena
-        // la primera y el motor va pasando a las siguientes.
-        if (Musica* musica = objeto->getComponent<Musica>()) {
-            musica->setMotor(audioEngine.get());
-            if (entrarEnPlay) {
-                if (musica->isReproduccionAutomatica()) musica->reproducir();
-            } else {
-                musica->detener();
+            // La musica lleva su propia lista de pistas: al entrar en play suena
+            // la primera y el motor va pasando a las siguientes.
+            if (Musica* musica = objeto->getComponent<Musica>()) {
+                musica->setMotor(audioEngine.get());
+                if (entrarEnPlay) {
+                    if (activoEnJerarquia) {
+                        if (!musicaPropia) musicaPropia = musica;
+                        if (musica->isReproduccionAutomatica()) {
+                            suenaMusicaPropia = true;
+                            // La misma lista que ya suena sigue sin cortarse.
+                            const bool misma = conservarMusica && audioEngine &&
+                                               audioEngine->musicaSonando() &&
+                                               audioEngine->musicas() == musica->getRutas();
+                            if (!misma) musica->reproducir();
+                        }
+                    }
+                } else if (!conservarMusica) {
+                    musica->detener();
+                }
             }
+            pos = (pos != gameObjects->last()) ? gameObjects->next(pos) : nullptr;
         }
-        pos = (pos != gameObjects->last()) ? gameObjects->next(pos) : nullptr;
     }
+    if (entrarEnPlay && conservarMusica && musicaPropia && !suenaMusicaPropia)
+        musicaPropia->detener();
 }
 
 ListaDE<GameObject*>* GameScene::getGameObjectsScene() {
@@ -178,8 +215,10 @@ void GameScene::configurarResolverObjetosScripts() {
     ReflejoScripts::fijarResolverObjetos(buscarObjeto);
 
     // Referencias a componentes (TagTipo::Componente): un campo reflejado puede
-    // apuntar al InterfaceComponent (interfaz web) o al UIComponent (interfaz
-    // nativa) de otro objeto. El tipo se especifica por nombre.
+    // apuntar al InterfaceComponent (interfaz web) o al Canvas (interfaz
+    // nativa) de otro objeto. El tipo se especifica por nombre. El Canvas se
+    // entrega como el objeto que lo tiene, que es el handle de las funciones
+    // de interfaz nativa.
     ReflejoScripts::fijarResolverComponentes(ReflejoScripts::ResolverComponentes{
         [buscarObjeto](const std::string& nombre,
                        const std::string& tipo) -> void* {
@@ -189,14 +228,14 @@ void GameScene::configurarResolverObjetosScripts() {
                 return static_cast<void*>(
                     objeto->getComponent<InterfaceComponent>());
             }
-            if (tipo == "UIComponent") {
-                return static_cast<void*>(objeto->getComponent<UIComponent>());
+            if (tipo == "Canvas") {
+                return static_cast<void*>(canvasQueContiene(*objeto));
             }
             return nullptr;
         },
         [this](const void* componente, const std::string& tipo) -> std::string {
             if (!componente) return std::string();
-            if (tipo != "InterfaceComponent" && tipo != "UIComponent")
+            if (tipo != "InterfaceComponent" && tipo != "Canvas")
                 return std::string();
             auto* objetos = getGameObjectsScene();
             if (!objetos || objetos->isEmpty()) return std::string();
@@ -207,8 +246,7 @@ void GameScene::configurarResolverObjetosScripts() {
                     (tipo == "InterfaceComponent")
                         ? (o->getComponent<InterfaceComponent>() ==
                            static_cast<const InterfaceComponent*>(componente))
-                        : (o->getComponent<UIComponent>() ==
-                           static_cast<const UIComponent*>(componente));
+                        : (o == static_cast<const GameObject*>(componente));
                 if (coincide) return o->inputName;
                 pos = (pos != objetos->last()) ? objetos->next(pos) : nullptr;
             }

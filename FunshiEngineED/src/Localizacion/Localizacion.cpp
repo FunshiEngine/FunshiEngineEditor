@@ -20,6 +20,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdarg>
+#include <cstdio>
 #include <cctype>
 #include <unordered_map>
 
@@ -122,7 +124,7 @@ std::string normalizarIdioma(const std::string& valor) {
     // Nombres que pudo guardar una version vieja del editor o un usuario a
     // mano en el JSON de configuracion.
     static const std::unordered_map<std::string, std::string> alias = {
-        {"espa\xc3\xb1ol", "es"}, {"spanish", "es"}, {"castellano", "es"},
+        {"espanol", "es"}, {"spanish", "es"}, {"castellano", "es"},
         {"ingles", "en"},
     };
     auto it = alias.find(v);
@@ -148,6 +150,15 @@ const char* texto(const std::string& codigoIdioma, Texto t) {
     return texto(numeroIdioma(codigoIdioma), t);
 }
 
+std::size_t textosSinTraducir(std::size_t numeroIdioma) {
+    if (numeroIdioma == 0 || numeroIdioma >= kCantidadIdiomas) return 0;
+    std::size_t vacios = 0;
+    for (std::size_t i = 0; i < kCantidadTextos; ++i) {
+        if (kTextos[numeroIdioma * kCantidadTextos + i][0] == '\0') ++vacios;
+    }
+    return vacios;
+}
+
 void fijarIdiomaActual(const std::string& codigo) {
     gIdiomaActual.store(numeroIdioma(normalizarIdioma(codigo)));
 }
@@ -165,6 +176,24 @@ std::string etiqueta(Texto t, const char* sufijo) {
     resultado += "###";
     resultado += nombre(t);
     if (sufijo) resultado += sufijo;
+    return resultado;
+}
+
+std::string formato(Texto t, ...) {
+    const char* patron = tr(t);
+    va_list args;
+    va_start(args, t);
+    va_list copia;
+    va_copy(copia, args);
+    const int largo = std::vsnprintf(nullptr, 0, patron, copia);
+    va_end(copia);
+    std::string resultado;
+    if (largo > 0) {
+        resultado.resize(static_cast<std::size_t>(largo) + 1);
+        std::vsnprintf(&resultado[0], resultado.size(), patron, args);
+        resultado.resize(static_cast<std::size_t>(largo));
+    }
+    va_end(args);
     return resultado;
 }
 

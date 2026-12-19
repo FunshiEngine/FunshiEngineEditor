@@ -75,6 +75,8 @@ void SceneRenderer::prepararSombras(const FrameContext& ctx,
     entrada.duenos = ctx.lightOwners;
     entrada.cantidadLuces = ctx.lightCount;
     entrada.objetos = ctx.gameObjects;
+    entrada.assets = ctx.assetManager;
+    entrada.terrenos = ctx.modo2D ? nullptr : &terrenoRenderer_;
     entrada.framebufferAncho = ctx.framebufferWidth;
     entrada.framebufferAlto = ctx.framebufferHeight;
     if (camara) {
@@ -111,6 +113,8 @@ void SceneRenderer::dibujarObjectConOjo(const FrameContext& ctx,
                                         GameObject* camaraOjo,
                                         const float view[16],
                                         const float projection[16]) {
+    if (!object || !object->estaActivoEnJerarquia()) return;
+
     object->setTam(10);
     object->setColor(object->auxColor);
 
@@ -137,7 +141,7 @@ void SceneRenderer::dibujarObjectConOjo(const FrameContext& ctx,
 
     if (ctx.mostrarVisualesDepuracion &&
         object->getComponent<CameraComponent>() && object != camaraOjo)
-        dibujarMarcadorCamara(object);
+        dibujarMarcadorCamara(ctx, object);
 
     // La visibilidad persistente es independiente del gizmo de edicion del
     // offset, que solo dibuja el collider del objeto seleccionado.
@@ -152,7 +156,11 @@ void SceneRenderer::dibujarObjectConOjo(const FrameContext& ctx,
             colliderTransform->gizmoHabilitado;
         if (collider &&
             (collider->estaVisibleEnEscena() || gizmoSeleccionado)) {
-            collider->dibujarCollider();
+            float colorCollider[4] = {0.0f, 1.0f, 0.0f, 1.0f};
+            if (ctx.apariencia) {
+                AparienciaUtil::colorColliderEfectivo(*ctx.apariencia, colorCollider);
+            }
+            collider->dibujarCollider(colorCollider);
         }
     }
 }
@@ -179,7 +187,9 @@ void SceneRenderer::dibujarSprites(const FrameContext& ctx, const float view[16]
     Position<GameObject*>* pos = gameObjects->first();
     while (pos && pos->getElement()) {
         GameObject* object = pos->getElement();
-        SpriteRenderer* sprite = object->getComponent<SpriteRenderer>();
+        SpriteRenderer* sprite = object->estaActivoEnJerarquia()
+                                     ? object->getComponent<SpriteRenderer>()
+                                     : nullptr;
         if (sprite) {
             Transform* transform = object->getGlobalTransform();
             if (transform) {
@@ -200,9 +210,10 @@ void SceneRenderer::dibujarSprites(const FrameContext& ctx, const float view[16]
 
     // Atras->adelante: el primero en dibujarse queda debajo. Con depth mask off
     // en la pasada, el que se dibuja despues siempre gana el pixel, asi que
-    // este orden define el solapamiento entre sprites.
-    std::sort(entradas.begin(), entradas.end(),
-              [](const Entrada& a, const Entrada& b) { return a.z < b.z; });
+    // este orden define el solapamiento entre sprites (stable_sort preserva el
+    // orden de la jerarquia cuando varios sprites comparten Z=0).
+    std::stable_sort(entradas.begin(), entradas.end(),
+                     [](const Entrada& a, const Entrada& b) { return a.z < b.z; });
 
     for (const Entrada& e : entradas) {
         const std::string& ruta = e.sprite->getRutaTextura();
@@ -213,7 +224,10 @@ void SceneRenderer::dibujarSprites(const FrameContext& ctx, const float view[16]
         draw.rutaTextura = ruta.empty() ? nullptr : ruta.c_str();
         draw.tint = e.sprite->getTint();
         draw.tamano = e.sprite->getTamano();
-        draw.uvRect = e.sprite->getUvRect();
+        const float* uv = e.sprite->getUvRect();
+        const float uvVolteado[4] = {uv[2], uv[1], uv[0], uv[3]};
+        draw.uvRect = e.sprite->getFlipX() ? uvVolteado : uv;
+        draw.filtroCercano = e.sprite->getFiltroCercano();
         spriteRenderer_.dibujar(draw);
     }
 }
@@ -237,7 +251,9 @@ void SceneRenderer::dibujarTilemaps(const FrameContext& ctx,
     Position<GameObject*>* pos = gameObjects->first();
     while (pos && pos->getElement()) {
         GameObject* object = pos->getElement();
-        Tilemap* tilemap = object->getComponent<Tilemap>();
+        Tilemap* tilemap = object->estaActivoEnJerarquia()
+                               ? object->getComponent<Tilemap>()
+                               : nullptr;
         if (tilemap && !tilemap->mallaHorneada().isEmpty()) {
             Transform* transform = object->getGlobalTransform();
             if (transform) {
@@ -253,12 +269,12 @@ void SceneRenderer::dibujarTilemaps(const FrameContext& ctx,
     }
     if (entradas.empty()) return;
 
-    std::sort(entradas.begin(), entradas.end(),
-              [](const Entrada& a, const Entrada& b) { return a.z < b.z; });
+    std::stable_sort(entradas.begin(), entradas.end(),
+                     [](const Entrada& a, const Entrada& b) { return a.z < b.z; });
 
     for (const Entrada& e : entradas) {
         Rendering::TilemapDraw draw;
-        draw.id = e.tilemap;
+        draw.id = e.tilemap->idInstancia();
         draw.revision = e.tilemap->revision();
         draw.malla = &e.tilemap->mallaHorneada();
         draw.rutaTextura = e.ruta.empty() ? nullptr : e.ruta.c_str();

@@ -19,6 +19,7 @@
 #ifndef SCENERENDERER_H
 #define SCENERENDERER_H
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -31,6 +32,8 @@
 #include "../Render2D/SpriteRenderer.h"
 #include "../Render2D/ParticulasRenderer.h"
 #include "../Render2D/TilemapRenderer.h"
+#include "../Terreno/TerrenoRenderer.h"
+#include "../UI/CanvasRenderer3D.h"
 
 // Clases de otras capas que la pasada de render necesita (solo data CPU).
 class GameObject;
@@ -46,6 +49,7 @@ class GestorShaders;
 struct Apariencia;
 struct LightData;
 class Skybox;
+class PropiedadesEscena;
 
 template <typename T>
 class ListaDE;
@@ -80,6 +84,9 @@ public:
     // Gestor de shaders del motor (dueno de los programas): se reparte a los
     // renderers de la pasada y a los programas del cielo.
     void setGestorShaders(Rendering::GestorShaders* gestorShaders) noexcept;
+    // Renderer de terrenos: la herramienta de pinceles lo usa para subir solo
+    // la zona tocada y dibujar el anillo del pincel.
+    Rendering::TerrenoRenderer& getTerrenoRenderer() noexcept { return terrenoRenderer_; }
 
     // Datos CPU de la pasada que el renderer necesita de la escena. Los punteros
     // apuntan a memoria del llamador y solo valen durante render().
@@ -104,6 +111,11 @@ class AssetManager;
         // Tamano del framebuffer de la ventana (pasada principal).
         int framebufferWidth = 0;
         int framebufferHeight = 0;
+        // Opcional: RenderTarget destino de la pasada principal (panel "Scene view").
+        // Si es nullptr, dibuja directo al framebuffer por defecto (pantalla completa).
+        RenderTarget* destinoPrincipal = nullptr;
+        int destinoAncho = 0;
+        int destinoAlto = 0;
         // Guia de eje activa: 0 = X, 1 = Y, 2 = Z, -1 = ninguna (GuiaEje.h).
         // Es la recta que el editor dibuja sobre el objeto seleccionado para
         // marcarle sobre que eje puede moverse. Solo se dibuja en la pasada
@@ -121,6 +133,24 @@ class AssetManager;
         // Sistema de particulas de la escena: el renderer dibuja lo que hay
         // sin saber de donde viene (el emisor es de la capa de entidades).
         const SistemaParticulas* sistemaParticulas = nullptr;
+        // Propiedades de la escena (niebla). nullptr: la niebla sale del
+        // primer Skybox visible, como en las escenas viejas.
+        const PropiedadesEscena* propiedadesEscena = nullptr;
+        // Color de limpieza del fondo ya resuelto por la escena. nullptr: el
+        // del perfil de apariencia.
+        const float* fondo = nullptr;
+        // Camara activa del juego: la de los Canvas en modo Camara que no
+        // nombran ninguna.
+        GameObject* camaraJuego = nullptr;
+        // Vista del editor (no en modo juego): la pasada principal muestra
+        // tambien los Canvas en modo Camara, delante de su camara.
+        bool vistaEditor = false;
+        // Botones de la barra de la vista de escena (OpcionesVistaEscena.h):
+        // grilla del piso y objetos dibujados solo con sus aristas. La malla
+        // solo se aplica a la pasada principal; las vistas previas de camara
+        // muestran lo que vera el juego.
+        bool mostrarGrilla = true;
+        bool modoMalla = false;
     };
 
     // Renderiza las vistas previas y la pasada principal de la escena desde la
@@ -140,11 +170,19 @@ class AssetManager;
         return viewportsObjetos_;
     }
 
+    // Libera caches GPU ligados a la escena actual sin descartar shaders ni
+    // texturas compartidas (estas se purgan aparte si expiraron).
+    void limpiarCachesEscena();
+    void purgarTexturasExpiradas();
+
     // Descarta la geometria cachead en la grilla (higiene defensiva al
     // apagar la aplicacion: el contexto GL puede cerrarse antes que la escena).
     void destruir();
 
 private:
+    // Color de limpieza del fondo de la pasada: el que resolvio la escena o,
+    // si no lo dio, el del perfil de apariencia.
+    static void colorFondo(const FrameContext& ctx, float out[3]);
     void dibujarViewportsPrevios(const FrameContext& ctx);
     void dibujarEscena(const FrameContext& ctx, const float view[16],
                        const float projection[16], GameObject* camaraOjo,
@@ -169,6 +207,12 @@ private:
     // para que un sprite no quede tapado por el estado del pipeline anterior.
     // Particululas: se dibujan despues de los sprites, con el mismo criterio
     // (no escriben profundidad; el orden de dibujo decide el solapamiento).
+    // Canvas en modo Camara y Mundo, en el plano que les toca, del mas
+    // lejano al mas cercano.
+    void dibujarCanvas3D(const FrameContext& ctx, const float view[16],
+                         const float projection[16], GameObject* camaraOjo,
+                         int viewportAncho, int viewportAlto,
+                         bool esPasadaPrincipal);
     void dibujarParticulas(const FrameContext& ctx, const float view[16],
                            const float projection[16]);
     void dibujarSprites(const FrameContext& ctx, const float view[16],
@@ -179,8 +223,12 @@ private:
     // profundidad. Va antes de los sprites para que estos queden por encima.
     void dibujarTilemaps(const FrameContext& ctx, const float view[16],
                          const float projection[16]);
+    // Pasada de terrenos (componente Terreno, CDLOD): va despues de los
+    // objetos opacos y con las mismas luces, sombras y niebla.
+    void dibujarTerrenos(const FrameContext& ctx, const float view[16],
+                         const float projection[16]);
     void dibujarMarcadorLuz(GameObject* object);
-    void dibujarMarcadorCamara(GameObject* object);
+    void dibujarMarcadorCamara(const FrameContext& ctx, GameObject* object);
     // Cielo degradado (fullscreen triangle): se dibuja ANTES que la grilla y
     // los objetos, con depth test habilitado y depth mask deshabilitado, para
     // que quede "detras" de todo sin escribir profundidad. El color sale de la
@@ -207,7 +255,11 @@ private:
     // horizonte con el difuminado de la grilla y el color del eje.
     void dibujarGuiaEje(const FrameContext& ctx, const float camaraMundo[3]);
     void dibujarGrillaEditor(const FrameContext& ctx,
-                             const float camaraMundo[3]);
+                             const float camaraMundo[3],
+                             const float projection[16]);
+    void dibujarGrilla2D(const FrameContext& ctx,
+                         const float camaraMundo[3],
+                         const float projection[16]);
     void dibujarGrilla(const FrameContext& ctx, GameObject* object,
                        const float camaraMundo[3]);
     // Radio del difuminado del piso para este frame: el que eligio el usuario
@@ -234,7 +286,10 @@ private:
     // Pasada de tilemaps 2D (componente Tilemap): sube una malla horneada por
     // tilemap y la reutiliza hasta que cambia su revision.
     Rendering::TilemapRenderer tilemapRenderer_;
+    // Pasada de terrenos: GPU y quadtree por terreno, rehechos por revision.
+    Rendering::TerrenoRenderer terrenoRenderer_;
     Rendering::ParticulasRenderer particulasRenderer_;
+    Rendering::CanvasRenderer3D canvasRenderer3D_;
     // Programas del cielo: el del degradado (triangulo a pantalla completa) y el
     // del cubemap del componente Skybox. Se crean en la primera pasada que los
     // necesita y se reusan: ShaderProgram cachea las locations de los uniforms
@@ -256,6 +311,9 @@ private:
     Rendering::Backend::Handle skyboxCubemap_ = Rendering::Backend::kInvalidHandle;
     Rendering::Backend::Handle skyboxCuboMalla_ = Rendering::Backend::kInvalidHandle;
     std::string skyboxClave_;
+    std::string skyboxRutasCache_[6];
+    bool skyboxRutasValidas_ = false;
+    std::chrono::steady_clock::time_point ultimoCheckSkybox_{};
     // Batch de lineas compartido por los marcadores de luz y de camara (ambos
     // son 12 aristas): se sube y se dibuja por gizmo, en un solo draw cada uno.
     LineBatch marcadoresBatch_;

@@ -17,6 +17,7 @@
     SPDX-License-Identifier: Apache-2.0
 */
 #include "BackendJavaDetalle.h"
+#include "ResolucionKotlin.h"
 
 std::string directorioCache() {
     std::error_code ec;
@@ -85,6 +86,17 @@ std::vector<fs::path> raicesJdk() {
     };
 
     agregar(raizJreEmbebido());
+    // JDK gestionado por el motor en <FunshiEngine-DATA>/Toolchains/jdk
+    {
+        std::error_code ec;
+        const fs::path tcJdk = fs::path(ProjectPaths::directorioToolchains()) / "jdk";
+        if (fs::is_directory(tcJdk, ec)) {
+            agregar(tcJdk);
+            for (const auto& entry : fs::directory_iterator(tcJdk, ec)) {
+                if (entry.is_directory(ec)) agregar(entry.path());
+            }
+        }
+    }
     if (const char* home = std::getenv("JAVA_HOME")) agregar(home);
 #if defined(_WIN32)
     for (const fs::path& raiz : raicesRegistroWindows()) agregar(raiz);
@@ -195,13 +207,38 @@ bool arrancarJvm(const std::string& classesDir, std::string& error) {
         return false;
     }
 
-    const std::string classpath =
-        std::string("-Djava.class.path=") + classesDir;
+    std::string classpath = std::string("-Djava.class.path=") + classesDir;
+    const std::string sep =
+#if defined(_WIN32)
+        ";";
+#else
+        ":";
+#endif
+    {
+        const ResolucionKotlin::Herramientas hk =
+            ResolucionKotlin::detectar(ProjectPaths::directorioEjecutable());
+        std::error_code ecJar;
+        if (!hk.stdlibJar.empty() && fs::is_regular_file(hk.stdlibJar, ecJar)) {
+            classpath += sep + hk.stdlibJar;
+        } else {
+            const std::string exeDir = ProjectPaths::directorioEjecutable();
+            if (!exeDir.empty()) {
+                const fs::path emb = fs::path(exeDir) / "lib" / "kotlin-stdlib.jar";
+                if (fs::is_regular_file(emb, ecJar)) {
+                    classpath += sep + emb.string();
+                }
+            }
+        }
+    }
     JavaVMOption opciones[1];
     opciones[0].optionString = const_cast<char*>(classpath.c_str());
 
     JavaVMInitArgs args;
+#ifdef JNI_VERSION_1_8
     args.version = JNI_VERSION_1_8;
+#else
+    args.version = JNI_VERSION_1_6;
+#endif
     args.nOptions = 1;
     args.options = opciones;
     args.ignoreUnrecognized = JNI_TRUE;
@@ -217,6 +254,28 @@ bool arrancarJvm(const std::string& classesDir, std::string& error) {
     jvm().biblioteca = lib;
     jvm().jvm = maquina;
     jvm().env = env;
+    jvm().externa = false;
+    jvm().error.clear();
+    return true;
+}
+
+bool BackendJava::adoptarJvmExterna(void* javaVm) {
+    if (!javaVm) return false;
+    JavaVM* vm = static_cast<JavaVM*>(javaVm);
+    JNIEnv* env = nullptr;
+    jint rc = vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6);
+    if (rc == JNI_EDETACHED) {
+#if defined(__ANDROID__)
+        rc = vm->AttachCurrentThread(&env, nullptr);
+#else
+        rc = vm->AttachCurrentThread(reinterpret_cast<void**>(&env), nullptr);
+#endif
+    }
+    if (rc != JNI_OK || !env) return false;
+    jvm().biblioteca = nullptr;
+    jvm().jvm = vm;
+    jvm().env = env;
+    jvm().externa = true;
     jvm().error.clear();
     return true;
 }

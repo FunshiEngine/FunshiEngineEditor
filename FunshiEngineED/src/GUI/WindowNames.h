@@ -31,12 +31,16 @@ inline constexpr const char* ShowFolder     = "ShowFolder";
 inline constexpr const char* SelectedObjects = "SelectedObjects";
 inline constexpr const char* Settings       = "Settings";
 inline constexpr const char* MenuBar        = "MenuBar";
+inline constexpr const char* SceneView      = "SceneView";
 inline constexpr const char* EditorDockSpace = "EditorDockSpace";
 inline constexpr const char* Status         = "Estado";
 inline constexpr const char* Terminal       = "Terminal";
+inline constexpr const char* EditorTexto    = "EditorTexto";
 inline constexpr const char* CameraList     = "Camaras";
+inline constexpr const char* InputActions   = "ControlesJuego";
 inline constexpr const char* VistaInterfaz  = "Vista de interfaz";
 inline constexpr const char* AnimacionesParticulas = "Animaciones y Particulas";
+inline constexpr const char* Escenas        = "Escenas";
 
 // Titulo para ImGui::Begin: "<nombre visible en el idioma vigente>###<nombre>".
 // ImGui arma el ID de la ventana solo con la parte desde "###", asi que el

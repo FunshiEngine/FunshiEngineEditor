@@ -18,6 +18,10 @@
 */
 #include "ScriptDetalle.h"
 
+Script::~Script() {
+    liberarComportamiento();
+}
+
 void Script::setDllPath(std::string dllPath) {
     this->dllPath = dllPath; // guarda el path completo del fuente
     camposInspector_.clear();
@@ -27,20 +31,25 @@ void Script::setDllPath(std::string dllPath) {
 
     bool esFuenteValida = !dllPath.empty() &&
                           (dllPath.find(".cpp") != std::string::npos ||
-                           dllPath.find(".java") != std::string::npos);
+                           dllPath.find(".java") != std::string::npos ||
+                           dllPath.find(".rs") != std::string::npos ||
+                           dllPath.find(".kt") != std::string::npos);
 
     if (lastSlash != std::string::npos && lastDot != std::string::npos &&
         lastDot > lastSlash && esFuenteValida) {
         this->nameClass =
             dllPath.substr(lastSlash + 1, lastDot - lastSlash - 1);
     } else {
-        this->nameClass = "Debe ser <ClassName>.cpp o .java";
+        this->nameClass = "Debe ser <ClassName>.cpp, .java, .rs o .kt";
     }
 
-    // El fuente cambio: invalidar lo cargado para que recompile en play mode.
+    // El fuente cambio: liberar handles/instancias previos antes de invalidar
+    // para que recompile limpio en play mode sin filtrar bibliotecas ni refs JNI.
+    liberarComportamiento();
     comportamiento_ = ComportamientoCargado{};
     cargado_ = false;
     arrancado_ = false;
+    checkFuenteInicializado_ = false;
     error_.clear();
 }
 
@@ -81,15 +90,14 @@ void Script::cargarSiNecesario() {
 
     if (!comportamiento_.campos.empty()) {
         // Emparejar por NOMBRE el arbol leido del .escena con los campos que
-        // expone el script recien compilado, ANTES de inyectarlo. Sin esto el
-        // cardinal de `valores_` era el que tuviera el archivo, no el de la
-        // reflexion: una escena guardada antes de agregar un SerializeField
-        // dejaba `valores_` mas corto que `campos` y el inspector leia fuera de
-        // rango al editar (ver SettingsScript). Solo se llenaba cuando
-        // `valores_` estaba COMPLETAMENTE vacio, que es un caso particular:
-        // cualquier desajuste parcial pasaba.
-        valores_ = ReflejoScripts::alinearValores(std::move(valores_),
-                                                  comportamiento_.campos);
+        // expone el script recien compilado, ANTES de inyectarlo. Los campos
+        // ausentes (script nuevo o SerializeField agregado despues) conservan
+        // los valores iniciales de la instancia recien creada en lugar de
+        // pisarlos con 0 / cadena vacia.
+        const std::vector<ReflejoScripts::ValorCampo> valoresIniciales =
+            ScriptRuntime::extraer(comportamiento_);
+        valores_ = ReflejoScripts::alinearValores(
+            std::move(valores_), comportamiento_.campos, valoresIniciales);
     }
 
     // Restaurar los valores de SerializeField persistidos en la escena sobre
@@ -103,8 +111,8 @@ void Script::extraerValores() {
 }
 
 void Script::recargar(GameObject* owner) {
-    extraerValores();
     if (arrancado_) {
+        extraerValores();
         ScriptRuntime::llamarDetener(comportamiento_, owner);
         if (comportamiento_.falloRuntime)
             error_ = comportamiento_.errorRuntime;
@@ -115,17 +123,37 @@ void Script::recargar(GameObject* owner) {
     cargarSiNecesario();
 }
 
+bool Script::cambioFuenteConThrottle() const {
+    if (!cargado_ || !comportamiento_.cargado || comportamiento_.precompilado ||
+        !ScriptRuntime::hotReloadHabilitado()) {
+        return false;
+    }
+    const auto ahora = std::chrono::steady_clock::now();
+    if (checkFuenteInicializado_ &&
+        (ahora - ultimoCheckFuente_ < std::chrono::milliseconds(500))) {
+        return false;
+    }
+    ultimoCheckFuente_ = ahora;
+    checkFuenteInicializado_ = true;
+    return ScriptRuntime::cambioElFuente(comportamiento_);
+}
+
 bool Script::necesitaCompilar() const {
-    return !dllPath.empty() &&
-           (!cargado_ || ScriptRuntime::cambioElFuente(comportamiento_));
+    return !dllPath.empty() && (!cargado_ || cambioFuenteConThrottle());
 }
 
 bool Script::aplicarCarga(GameObject* owner) {
     if (!dllPath.empty() && !cargado_) {
         cargarSiNecesario();
+        checkFuenteInicializado_ = true;
+        ultimoCheckFuente_ = std::chrono::steady_clock::now();
         return comportamiento_.valido();
     }
-    if (ScriptRuntime::cambioElFuente(comportamiento_)) recargar(owner);
+    if (ScriptRuntime::cambioElFuente(comportamiento_)) {
+        recargar(owner);
+        checkFuenteInicializado_ = true;
+        ultimoCheckFuente_ = std::chrono::steady_clock::now();
+    }
     return comportamiento_.valido();
 }
 
@@ -134,19 +162,33 @@ void Script::actualizar(GameObject* owner, float deltaTime) {
 
     // La compilacion esta en la cola de GameScene: no compilar inline aca, la
     // cola aplica la carga en su turno (progreso visible en la barra).
-    if (aplazarCarga_ && necesitaCompilar()) return;
+    if (aplazarCarga_) return;
 
-    if (!cargado_) cargarSiNecesario();
+    if (!cargado_) {
+        cargarSiNecesario();
+        checkFuenteInicializado_ = true;
+        ultimoCheckFuente_ = std::chrono::steady_clock::now();
+    }
     if (!comportamiento_.valido() || comportamiento_.falloRuntime) {
         if (comportamiento_.falloRuntime) error_ = comportamiento_.errorRuntime;
         return;
     }
 
-    // Hot reload: si el fuente cambio en disco se recompila y se recarga.
-    if (ScriptRuntime::cambioElFuente(comportamiento_)) recargar(owner);
+    // Hot reload: en editor consulta mtime con throttle; en runtime exportado
+    // hotReloadHabilitado() es false y no toca disco.
+    if (cambioFuenteConThrottle()) {
+        recargar(owner);
+        checkFuenteInicializado_ = true;
+        ultimoCheckFuente_ = std::chrono::steady_clock::now();
+    }
     if (!comportamiento_.valido()) return;
 
     if (!arrancado_) {
+        // Reinyectar valores justo antes de iniciar: si el script se cargo en
+        // edicion (o un objeto referenciado se agrego despues), ahora la escena
+        // de juego esta activa y todas las referencias se resuelven a punteros vivos.
+        if (!valores_.empty())
+            ScriptRuntime::inyectar(comportamiento_, valores_);
         ScriptRuntime::llamarInicio(comportamiento_, owner);
         arrancado_ = true;
     }

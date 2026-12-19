@@ -25,6 +25,7 @@
 #include "OperacionGizmo.h"
 
 struct ImGuiIO;
+struct ImDrawList;
 class CameraComponent;
 class EditorController;
 class GameObject;
@@ -47,12 +48,21 @@ class TransformComando;
 //      Manipulate y arrastre con foto inicial/final).
 class GizmoController {
 private:
+    bool cambioSeleccionBloqueado_ = false;
     // Sistema de coordenadas del gizmo: false = LOCAL (rotacion de los ejes con
     // el objeto, comportamiento historico); true = GLOBAL/WORLD (ejes del mundo,
     // el gizmo NO rota con el objeto). Alternable con G o el menu "Gizmo".
     bool listo_ = false;
     bool global_ = false;
     OperacionGizmo operation_ = OperacionGizmo::Trasladar;
+    // Rectangulo del viewport activo (panel "Scene view" o pantalla completa).
+    float vpX_ = 0.0f;
+    float vpY_ = 0.0f;
+    float vpW_ = 0.0f;
+    float vpH_ = 0.0f;
+    bool vpEnPanel_ = false;
+    bool vpHovered_ = false;
+    ImDrawList* vpDrawList_ = nullptr;
 
     // Arrastre del gizmo en curso: se toma una foto del transform al iniciar el
     // arrastre y otra al terminar, para registrar UN TransformComando por
@@ -92,6 +102,16 @@ public:
     void setGizmoOperation(OperacionGizmo operation);
     OperacionGizmo getGizmoOperation() const noexcept { return operation_; }
     void setGizmoGlobal(bool global) noexcept { global_ = global; }
+    void setViewportRect(float x, float y, float w, float h, bool enPanel,
+                         bool hovered, ImDrawList* drawList = nullptr) noexcept {
+        vpX_ = x;
+        vpY_ = y;
+        vpW_ = w;
+        vpH_ = h;
+        vpEnPanel_ = enPanel;
+        vpHovered_ = hovered;
+        vpDrawList_ = drawList;
+    }
     bool isGizmoGlobal() const noexcept { return global_; }
 
     // El gizmo captura el input del raton (no deseleccionar al arrastrarlo / al
@@ -101,8 +121,16 @@ public:
 
     // Fase 1 (siempre): prepara ImGuizmo para el frame y resuelve el clic de
     // seleccion/deseleccion sobre la escena 3D (disparador del modo editor).
+    // Con el foco retenido por un panel (SettingsComponent::retieneFoco) el
+    // clic en la escena no cambia la seleccion; el gizmo sigue funcionando.
+    void setCambioSeleccionBloqueado(bool bloqueado) noexcept { cambioSeleccionBloqueado_ = bloqueado; }
+
     void procesarSeleccion(ImGuiIO& io, CameraComponent* camara,
                            ListaDE<GameObject*>* objetos);
+    // Seleccion puntual diferida (p. ej. clic sin arrastre en modo Pan).
+    void seleccionarEnPosicion(float mouseX, float mouseY, bool conShift,
+                               CameraComponent* camara,
+                               ListaDE<GameObject*>* objetos);
 
     // Navegacion libre (sin E y sin objeto seleccionado): la escena apaga el
     // gizmo y no dibuja GUI (solo la escena 3D).

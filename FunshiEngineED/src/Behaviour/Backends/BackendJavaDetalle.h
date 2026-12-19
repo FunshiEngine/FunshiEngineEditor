@@ -23,7 +23,15 @@
 // Windows.h ANTES del header propio y de la stdlib, para que
 // _HAS_STD_BYTE=0 surta efecto antes de que la stdlib defina std::byte.
 #if defined(_WIN32)
+#ifndef _HAS_STD_BYTE
 #define _HAS_STD_BYTE 0
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #else
 #include <dlfcn.h>
@@ -60,6 +68,7 @@ struct Jvm {
     void* biblioteca = nullptr;
     JavaVM* jvm = nullptr;
     JNIEnv* env = nullptr;
+    bool externa = false;
     std::string error;
 };
 
@@ -76,6 +85,7 @@ typedef jint(JNICALL* FnCrearJavaVM)(JavaVM**, void**, void*);
 using namespace BackendJavaDetalle;
 
 std::string directorioCache();
+void limpiarCacheClasesJvm(JNIEnv* env);
 
 namespace {
 
@@ -383,7 +393,159 @@ void nativoInterfazNativaEstablecerVisible(JNIEnv*, jclass, jlong interfaz, jboo
 jboolean nativoInterfazNativaEstablecerTexto(JNIEnv* env, jclass, jlong interfaz, jstring idWidget, jstring texto);
 jboolean nativoInterfazNativaEstablecerVisibleWidget(JNIEnv* env, jclass, jlong interfaz, jstring idWidget, jboolean visible);
 jboolean nativoInterfazNativaBotonPulsado(JNIEnv* env, jclass, jlong interfaz, jstring idWidget);
+jboolean nativoInterfazNativaBotonSostiene(JNIEnv* env, jclass, jlong interfaz, jstring idWidget);
+jboolean nativoInterfazNativaBotonSobre(JNIEnv* env, jclass, jlong interfaz, jstring idWidget);
+jboolean nativoInterfazNativaEstablecerTamanoWidget(JNIEnv* env, jclass, jlong interfaz, jstring idWidget, jfloat w, jfloat h);
+jboolean nativoInterfazNativaEstablecerColorWidget(JNIEnv* env, jclass, jlong interfaz, jstring idWidget, jfloat r, jfloat g, jfloat b, jfloat a);
+jboolean nativoInterfazNativaEstablecerPosicionWidget(JNIEnv* env, jclass, jlong interfaz, jstring idWidget, jfloat x, jfloat y);
+jboolean nativoEmisorActivo(JNIEnv*, jclass, jlong o);
+jboolean nativoEmisorEstablecerActivo(JNIEnv*, jclass, jlong o, jboolean activo);
+jboolean nativoEmisorFijarTasa(JNIEnv*, jclass, jlong o, jint cantidadPorSegundo);
+jboolean nativoEmisorEmitirRafaga(JNIEnv*, jclass, jlong o, jint cantidad);
+jboolean nativoAnimador2DFijarRango(JNIEnv*, jclass, jlong o, jint primerFrame, jint ultimoFrame, jfloat fps, jboolean bucle);
+jboolean nativoAnimador2DReproducir(JNIEnv*, jclass, jlong o, jboolean reproduciendo);
+jboolean nativoAnimador2DReiniciar(JNIEnv*, jclass, jlong o);
+jboolean nativoSpriteFijarTinte(JNIEnv*, jclass, jlong o, jfloat r, jfloat g, jfloat b, jfloat a);
+jboolean nativoSpriteFijarFlipX(JNIEnv*, jclass, jlong o, jboolean flip);
+jboolean nativoEstaActivo(JNIEnv*, jclass, jlong o);
+void nativoFijarActivo(JNIEnv*, jclass, jlong o, jboolean activo);
+jboolean nativoMaterialFijarDifuso(JNIEnv*, jclass, jlong o, jfloat r, jfloat g, jfloat b);
+jboolean nativoMaterialFijarEmision(JNIEnv*, jclass, jlong o, jfloat r, jfloat g, jfloat b);
+jboolean nativoAnimadorClip(JNIEnv* env, jclass, jlong o, jstring rutaClip);
+jboolean nativoAnimadorReproducir(JNIEnv*, jclass, jlong o);
+jboolean nativoAnimadorPausar(JNIEnv*, jclass, jlong o);
+jboolean nativoAnimadorReiniciar(JNIEnv*, jclass, jlong o);
+jboolean nativoEsqueletoReproducirClip(JNIEnv* env, jclass, jlong o, jstring nombreClip, jfloat duracionBlend, jboolean bucle);
+jboolean nativoEsqueletoFijarVelocidad(JNIEnv*, jclass, jlong o, jfloat velocidad);
+jboolean nativoEsqueletoPausar(JNIEnv*, jclass, jlong o);
+jboolean nativoEsqueletoReanudar(JNIEnv*, jclass, jlong o);
+jfloat nativoTerrenoObtenerAltura(JNIEnv*, jclass, jlong o, jfloat x, jfloat z);
+jfloat nativoTerrenoNormalX(JNIEnv*, jclass, jlong o, jfloat x, jfloat z);
+jfloat nativoTerrenoNormalY(JNIEnv*, jclass, jlong o, jfloat x, jfloat z);
+jfloat nativoTerrenoNormalZ(JNIEnv*, jclass, jlong o, jfloat x, jfloat z);
+jboolean nativoTerrenoEsHueco(JNIEnv*, jclass, jlong o, jfloat x, jfloat z);
+jint nativoTerrenoObtenerCapaDominante(JNIEnv*, jclass, jlong o, jfloat x, jfloat z);
+jboolean nativoSpriteFijarTextura(JNIEnv* env, jclass, jlong o, jstring ruta);
+jlongArray nativoObjetosPorEtiqueta(JNIEnv* env, jclass, jstring etiqueta);
+jlongArray nativoObjetosPorNombre(JNIEnv* env, jclass, jstring nombre);
+jfloat nativoDistanciaEntreObjetos(JNIEnv*, jclass, jlong a, jlong b);
+jstring nativoInterfazNativaListarWidgets(JNIEnv* env, jclass, jlong interfaz);
+jboolean nativoBotonMouseSostiene(JNIEnv*, jclass, jint boton);
+jboolean nativoBotonMousePresionado(JNIEnv*, jclass, jint boton);
+jboolean nativoBotonMouseSoltado(JNIEnv*, jclass, jint boton);
+void nativoFijarCursorBloqueado(JNIEnv*, jclass, jboolean bloqueado);
+jboolean nativoCursorBloqueado(JNIEnv*, jclass);
+jboolean nativoFijarCamaraActiva(JNIEnv*, jclass, jlong objetoCamara);
+jboolean nativoAccionActiva(JNIEnv* env, jclass, jstring nombre);
+jboolean nativoAccionPresionada(JNIEnv* env, jclass, jstring nombre);
+jboolean nativoAccionSoltada(JNIEnv* env, jclass, jstring nombre);
+jfloat nativoAccionValor(JNIEnv* env, jclass, jstring nombre);
+jfloatArray nativoAccionEje2D(JNIEnv* env, jclass, jstring nombre);
+jboolean nativoAccionDefinir(JNIEnv* env, jclass, jstring nombre, jint tipo);
+jboolean nativoAccionAgregarBinding(JNIEnv* env, jclass, jstring nombre,
+                                    jstring dispositivo, jstring codigo,
+                                    jfloat escala, jint componente);
+jboolean nativoAccionReemplazarBindings(JNIEnv* env, jclass, jstring nombre,
+                                        jstring dispositivo, jstring codigo);
+jstring nativoAccionUltimaTeclaPresionada(JNIEnv* env, jclass);
+jstring nativoAccionListarJson(JNIEnv* env, jclass);
+jboolean nativoAccionGuardarPerfil(JNIEnv* env, jclass, jstring rutaOpcional);
+jboolean nativoAccionRestablecer(JNIEnv*, jclass);
+jlong nativoInterfazGraficaDeObjeto(JNIEnv* env, jclass, jstring nombreObjeto);
+jboolean nativoInterfazCapaActiva(JNIEnv* env, jclass, jlong ig, jstring idCapa);
+jboolean nativoInterfazCapaEstablecerActiva(JNIEnv* env, jclass, jlong ig,
+                                            jstring idCapa, jboolean activa);
+jboolean nativoInterfazEstadoFijar(JNIEnv* env, jclass, jlong ig, jstring clave,
+                                   jstring valorJson);
+jstring nativoInterfazEstadoLeer(JNIEnv* env, jclass, jlong ig, jstring clave);
+jboolean nativoInterfazCapaBotonPulsado(JNIEnv* env, jclass, jlong ig,
+                                        jstring idCapa, jstring idWidget);
+jboolean nativoInterfazCapaBotonSostiene(JNIEnv* env, jclass, jlong ig,
+                                         jstring idCapa, jstring idWidget);
+jboolean nativoInterfazCapaBotonSobre(JNIEnv* env, jclass, jlong ig,
+                                      jstring idCapa, jstring idWidget);
+jboolean nativoCargarEscena(JNIEnv* env, jclass, jstring nombre);
+jstring nativoEscenaActual(JNIEnv* env, jclass);
+jint nativoCantidadEscenas(JNIEnv*, jclass);
+jstring nativoNombreEscena(JNIEnv* env, jclass, jint indice);
+jfloat nativoLuzAmbiente(JNIEnv*, jclass, jint canal);
+void nativoFijarLuzAmbiente(JNIEnv*, jclass, jfloat r, jfloat g, jfloat b);
+jboolean nativoNieblaActiva(JNIEnv*, jclass);
+void nativoFijarNieblaActiva(JNIEnv*, jclass, jboolean activa);
+jfloat nativoColorNiebla(JNIEnv*, jclass, jint canal);
+void nativoFijarColorNiebla(JNIEnv*, jclass, jfloat r, jfloat g, jfloat b);
+jfloat nativoNieblaInicio(JNIEnv*, jclass);
+jfloat nativoNieblaFin(JNIEnv*, jclass);
+void nativoFijarDistanciaNiebla(JNIEnv*, jclass, jfloat inicio, jfloat fin);
+jint nativoTareaEnSegundoPlano(JNIEnv*, jclass, jobject trabajo, jobject alTerminar);
+jint nativoTareaEnHiloPrincipal(JNIEnv*, jclass, jobject funcion);
+jint nativoTareaDespues(JNIEnv*, jclass, jfloat segundos, jobject funcion);
+jboolean nativoTareaCancelar(JNIEnv*, jclass, jint id);
+jboolean nativoTareaCancelada(JNIEnv*, jclass);
+jboolean nativoEsHiloPrincipal(JNIEnv*, jclass);
+jboolean nativoRedIniciarServidor(JNIEnv*, jclass, jint puerto, jint maxJugadores, jstring clave,
+                                  jint idJuego, jstring ipEscucha, jboolean jugadorLocal);
+jboolean nativoRedConectar(JNIEnv*, jclass, jstring direccion, jint puerto, jstring clave,
+                           jstring datosEntrada, jint idJuego);
+void nativoRedDesconectar(JNIEnv*, jclass);
+jboolean nativoRedExpulsar(JNIEnv*, jclass, jint jugador);
+jint nativoRedEstado(JNIEnv*, jclass);
+jint nativoRedMiId(JNIEnv*, jclass);
+jintArray nativoRedJugadores(JNIEnv*, jclass);
+jfloat nativoRedPing(JNIEnv*, jclass, jint jugador);
+jfloat nativoRedPerdida(JNIEnv*, jclass, jint jugador);
+jint nativoRedUltimoMotivo(JNIEnv*, jclass);
+jboolean nativoRedEnviar(JNIEnv*, jclass, jint destino, jstring tipo, jbyteArray datos, jint canal);
+jint nativoRedSuscribir(JNIEnv*, jclass, jint aviso, jstring tipo, jobject oyente);
+jboolean nativoRedDesuscribir(JNIEnv*, jclass, jint id);
+jboolean nativoCargarEscenaIndice(JNIEnv*, jclass, jint indice);
+jboolean nativoRecargarEscena(JNIEnv*, jclass);
+jstring nativoEscenaActualId(JNIEnv*, jclass);
+jint nativoEscenaActualIndice(JNIEnv*, jclass);
+jboolean nativoExisteEscena(JNIEnv*, jclass, jstring nombreOId);
+jint nativoEscenaSuscribir(JNIEnv*, jclass, jint aviso, jobject oyente);
+jboolean nativoEscenaDesuscribir(JNIEnv*, jclass, jint id);
+jboolean nativoRedCambiarEscenaParaTodos(JNIEnv*, jclass, jstring nombre);
+jboolean nativoPartidaFijarNumero(JNIEnv*, jclass, jstring clave, jdouble valor);
+jboolean nativoPartidaFijarTexto(JNIEnv*, jclass, jstring clave, jstring valor);
+jboolean nativoPartidaFijarLogico(JNIEnv*, jclass, jstring clave, jboolean valor);
+jboolean nativoPartidaFijarJson(JNIEnv*, jclass, jstring clave, jstring json);
+jint nativoPartidaTipo(JNIEnv*, jclass, jstring clave);
+jdouble nativoPartidaNumero(JNIEnv*, jclass, jstring clave, jdouble porDefecto);
+jstring nativoPartidaTexto(JNIEnv*, jclass, jstring clave);
+jboolean nativoPartidaLogico(JNIEnv*, jclass, jstring clave, jboolean porDefecto);
+jstring nativoPartidaJson(JNIEnv*, jclass, jstring clave);
+jboolean nativoPartidaBorrar(JNIEnv*, jclass, jstring clave);
+void nativoPartidaLimpiar(JNIEnv*, jclass);
+jint nativoPartidaCantidad(JNIEnv*, jclass);
+jstring nativoPartidaClave(JNIEnv*, jclass, jint indice);
+jboolean nativoPartidaGuardar(JNIEnv*, jclass, jstring ruta);
+jboolean nativoPartidaCargar(JNIEnv*, jclass, jstring ruta);
+jboolean nativoLlevarObjetoAEscena(JNIEnv*, jclass, jlong objeto);
+jboolean nativoMantenerObjetoEntreEscenas(JNIEnv*, jclass, jlong objeto, jboolean mantener);
+jboolean nativoEsObjetoPersistente(JNIEnv*, jclass, jlong objeto);
+jlong nativoEventoSuscribir(JNIEnv* env, jclass, jstring nombreEvento,
+                            jlong filtroObjeto, jstring etiquetaA,
+                            jstring etiquetaB, jstring claveUnica,
+                            jobject oyente);
+jboolean nativoEventoDesuscribir(JNIEnv*, jclass, jlong id);
+jboolean nativoEventoPublicar(JNIEnv* env, jclass, jstring nombre,
+                              jstring datos, jlong emisor);
+jboolean nativoEventoEsDelMotor(JNIEnv* env, jclass, jstring nombre);
+jint nativoEventoCantidadSuscriptores(JNIEnv* env, jclass, jstring nombre);
+jboolean nativoObjetoValido(JNIEnv*, jclass, jlong objeto);
 bool registrarNativos(const std::string& clasesDir, std::string& error);
+bool asegurarSdkJavaCompilado(std::string& clasesDirOut,
+                              std::string& sdkDirOut,
+                              std::string& error);
+bool cargarClaseJvmEnComportamiento(const std::string& clasesDir,
+                                    const std::string& nombreClase,
+                                    const std::string& fuente,
+                                    const std::string& mtimeFuente,
+                                    const char* lenguaje,
+                                    bool incluirPrivadosKotlin,
+                                    ComportamientoCargado& salida,
+                                    std::string& error);
 
 // Estado de la unidad original: una sola instancia (se define en BackendJava.cpp).
 
@@ -392,6 +554,15 @@ namespace BackendJavaDetalle {
 extern const char* SRC_COMPORTAMIENTO;
 extern const char* SRC_NATIVO;
 extern const char* SRC_CARGADOR;
+extern const char* SRC_RED;
+extern const char* SRC_ESCRITOR_MENSAJE;
+extern const char* SRC_LECTOR_MENSAJE;
+extern const char* SRC_ESCENA;
+extern const char* SRC_PARTIDA;
+extern const char* SRC_EVENTO;
+extern const char* SRC_EVENTO_COLISION;
+extern const char* SRC_FILTRO_COLISION;
+extern const char* SRC_EVENTOS;
 
 }  // namespace BackendJavaDetalle
 using namespace BackendJavaDetalle;

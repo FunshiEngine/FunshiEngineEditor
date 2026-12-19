@@ -120,35 +120,41 @@ void CatalogoPropiedades::registrarEscena() {
     });
 
     // --- CameraComponent -------------------------------------------------
+    // Rangos: un fov de 0 o 180 grados o un plano cercano en 0 rompen la
+    // matriz de proyeccion; orthoSize es media altura y no puede ser 0.
     registrar("CameraComponent", {
-        propiedadFlotante<CameraComponent>(
+        conDefecto(conRango(propiedadFlotante<CameraComponent>(
             "fov", "Campo de vision (grados)",
             [](CameraComponent* c) { return c->getFov(); },
-            [](CameraComponent* c, float v) { c->setFov(v); }),
-        propiedadEnumeracion<CameraComponent>(
+            [](CameraComponent* c, float v) { c->setFov(v); }), 1.0f, 179.0f), "45"),
+        conDefecto(propiedadEnumeracion<CameraComponent>(
             "projection", "Proyeccion", {"Perspectiva", "Ortografica"},
             [](CameraComponent* c) {
                 return static_cast<int>(c->getProjection());
             },
             [](CameraComponent* c, int v) {
                 c->setProjection(static_cast<CameraComponent::Projection>(v));
-            }),
-        propiedadFlotante<CameraComponent>(
+            }), "Perspectiva"),
+        conDefecto(conMinimo(propiedadFlotante<CameraComponent>(
             "orthoSize", "Alto de la vista ortografica",
             [](CameraComponent* c) { return c->getOrthoSize(); },
-            [](CameraComponent* c, float v) { c->setOrthoSize(v); }),
-        propiedadFlotante<CameraComponent>(
+            [](CameraComponent* c, float v) { c->setOrthoSize(v); }), 0.001f), "5"),
+        conDefecto(conMinimo(propiedadFlotante<CameraComponent>(
             "nearPlane", "Plano cercano",
             [](CameraComponent* c) { return c->getNearPlane(); },
-            [](CameraComponent* c, float v) { c->setNearPlane(v); }),
-        propiedadFlotante<CameraComponent>(
+            [](CameraComponent* c, float v) { c->setNearPlane(v); }), 0.0001f), "0.1"),
+        conDefecto(conMinimo(propiedadFlotante<CameraComponent>(
             "farPlane", "Plano lejano",
             [](CameraComponent* c) { return c->getFarPlane(); },
-            [](CameraComponent* c, float v) { c->setFarPlane(v); }),
-        propiedadFlotante<CameraComponent>(
+            [](CameraComponent* c, float v) { c->setFarPlane(v); }), 0.001f), "1000"),
+        conDefecto(conMinimo(propiedadFlotante<CameraComponent>(
             "speed", "Velocidad de la camara",
             [](CameraComponent* c) { return c->getSpeed(); },
-            [](CameraComponent* c, float v) { c->setSpeed(v); }),
+            [](CameraComponent* c, float v) { c->setSpeed(v); }), 0.0f), "5"),
+        conDefecto(propiedadBooleana<CameraComponent>(
+            "pintar", "Vista previa en vivo",
+            [](CameraComponent* c) { return c->getPintar(); },
+            [](CameraComponent* c, bool v) { c->setPintar(v); }), "false"),
     });
 
     // --- Color -----------------------------------------------------------
@@ -215,6 +221,69 @@ void CatalogoPropiedades::registrarEscena() {
             "faceNegativeZ", "Cara -Z",
             [](Skybox* s) { return s->getCaraMenosZ(); },
             [](Skybox* s, const std::string& v) { s->setCaraMenosZ(v); }),
+    });
+
+    // --- Propiedades de la escena (solo en la raiz) ------------------------
+    // La gravedad llega a la fisica sola en el siguiente frame.
+    registrar("PropiedadesEscena", {
+        propiedadVec3<PropiedadesEscena>(
+            "ambientLight", "Luz ambiente",
+            [](PropiedadesEscena* p) {
+                const float* v = p->luzAmbiente();
+                return std::array<float, 3>{v[0], v[1], v[2]};
+            },
+            [](PropiedadesEscena* p, float r, float g, float b) {
+                p->fijarLuzAmbiente(r, g, b);
+            }),
+        propiedadBooleana<PropiedadesEscena>(
+            "fogEnabled", "Usar niebla",
+            [](PropiedadesEscena* p) { return p->nieblaActiva(); },
+            [](PropiedadesEscena* p, bool v) { p->fijarNieblaActiva(v); }),
+        propiedadVec3<PropiedadesEscena>(
+            "fogColor", "Color de la niebla",
+            [](PropiedadesEscena* p) {
+                const float* v = p->nieblaColor();
+                return std::array<float, 3>{v[0], v[1], v[2]};
+            },
+            [](PropiedadesEscena* p, float r, float g, float b) {
+                p->fijarNieblaColor(r, g, b);
+            }),
+        // Inicio y fin se fijan juntos en el componente: al escribir uno se
+        // conserva el otro.
+        propiedadFlotante<PropiedadesEscena>(
+            "fogStart", "Niebla empieza a",
+            [](PropiedadesEscena* p) { return p->nieblaInicio(); },
+            [](PropiedadesEscena* p, float v) {
+                p->fijarNieblaDistancias(v, p->nieblaFin());
+            }),
+        propiedadFlotante<PropiedadesEscena>(
+            "fogEnd", "Niebla cubre todo a",
+            [](PropiedadesEscena* p) { return p->nieblaFin(); },
+            [](PropiedadesEscena* p, float v) {
+                p->fijarNieblaDistancias(p->nieblaInicio(), v);
+            }),
+        propiedadVec3<PropiedadesEscena>(
+            "gravity", "Gravedad",
+            [](PropiedadesEscena* p) {
+                const float* v = p->gravedad();
+                return std::array<float, 3>{v[0], v[1], v[2]};
+            },
+            [](PropiedadesEscena* p, float x, float y, float z) {
+                p->fijarGravedad(x, y, z);
+            }),
+        propiedadBooleana<PropiedadesEscena>(
+            "ownBackground2D", "Fondo 2D propio",
+            [](PropiedadesEscena* p) { return p->fondo2DPropio(); },
+            [](PropiedadesEscena* p, bool v) { p->fijarFondo2DPropio(v); }),
+        propiedadVec3<PropiedadesEscena>(
+            "background2D", "Color de fondo 2D",
+            [](PropiedadesEscena* p) {
+                const float* v = p->fondo2D();
+                return std::array<float, 3>{v[0], v[1], v[2]};
+            },
+            [](PropiedadesEscena* p, float r, float g, float b) {
+                p->fijarFondo2D(r, g, b);
+            }),
     });
 }
 

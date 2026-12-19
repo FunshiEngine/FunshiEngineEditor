@@ -96,6 +96,17 @@ public:
         horizonteInicio_ = inicio;
         horizonteFin_ = fin;
     }
+    void setNiebla(bool activa, const float color[3], float inicio,
+                   float fin) noexcept {
+        nieblaActiva_ = activa;
+        if (color) {
+            nieblaColor_[0] = color[0];
+            nieblaColor_[1] = color[1];
+            nieblaColor_[2] = color[2];
+        }
+        nieblaInicio_ = inicio;
+        nieblaFin_ = fin;
+    }
 
     // Dibuja una malla ya resuelta con su matriz mundo ya calculada. Es el
     // camino que usa un GameObject con componente Model: el contexto solo
@@ -124,6 +135,10 @@ public:
         bool esCubo = false;
         glm::vec3 posicionLuz{0.f};
         float alcance = 1.f;
+        // Skinning opcional: matrices de huesos si el objeto tiene
+        // AnimadorEsqueletico con pose evaluada.
+        const glm::mat4* huesos = nullptr;
+        int cantidadHuesos = 0;
     };
 
     // Dibuja la malla en el pase de profundidad: solo escribe la profundidad
@@ -137,9 +152,19 @@ public:
     // textura reservadas para ellos (las del material ocupan las primeras).
     void setSombras(const Rendering::ProyectorSombra* proyectores, int cantidad);
 
+    // Sube el entorno del frame (luces, mapas de sombra y niebla) a otro
+    // programa que incluya el fragmento "iluminacion" del shader de mallas,
+    // p. ej. el del terreno, y enlaza los mapas de sombra. Deja el programa en
+    // uso. Asi todo lo que se ilumina como una malla ve las mismas luces.
+    void aplicarEntorno(ShaderProgram& programa);
+
     // Libera los MeshGPU/TextureGL cacheados (por ejemplo tras recargar
     // mallas o texturas).
     void clearCache();
+    // Libera los MeshGPU al cambiar de escena conservando las texturas GPU
+    // compartidas (las expiradas se purgan con purgarTexturasExpiradas).
+    void limpiarMallas();
+    void purgarTexturasExpiradas();
 
 private:
     // Resuelve el material de una region de la malla (por su nombre; vacio
@@ -163,19 +188,28 @@ private:
     IResolutorMateriales* resolvedorMateriales_ = nullptr;
     // Backend de render inyectado (crea y destruye los recursos GPU).
     Rendering::Backend::IRenderBackend* backend_ = nullptr;
-    std::unordered_map<const Mesh*, std::unique_ptr<MeshGPU>> gpu_;
-    std::unordered_map<const Image*, std::unique_ptr<TextureGL>> gpuTexturas_;
+    struct TexturaCache {
+        std::unique_ptr<TextureGL> tex;
+        std::weak_ptr<const Image> ref;
+    };
+    std::unordered_map<std::uint64_t, std::unique_ptr<MeshGPU>> gpu_;
+    std::unordered_map<std::uint64_t, TexturaCache> gpuTexturas_;
     // Paths de textura que ya fallaron al cargar: no se reintentan por frame.
     std::unordered_set<std::string> texturasFallidas_;
+    std::uint64_t versionTexturas_ = 0;
     // Mallas sin normales por vertice (no dibujables): el aviso por consola se
     // emite una sola vez por malla, no por frame.
-    std::unordered_set<const Mesh*> mallasSinNormales_;
+    std::unordered_set<std::uint64_t> mallasSinNormales_;
     std::vector<LightData> luces_;
     // Mapas de sombra de la pasada actual (los consulta el shader de mallas).
     std::vector<Rendering::ProyectorSombra> sombras_;
     float globalAmbient_[3] = {0.15f, 0.15f, 0.15f};
     float horizonteInicio_ = 40.0f;
     float horizonteFin_ = 150.0f;
+    bool nieblaActiva_ = false;
+    float nieblaColor_[3] = {0.78f, 0.72f, 0.60f};
+    float nieblaInicio_ = 22.0f;
+    float nieblaFin_ = 95.0f;
 
     // Compila el shader por defecto la primera vez. No lanza: si el pipeline
     // moderno no esta disponible, deja available() == false.
@@ -190,6 +224,7 @@ private:
                     const ProveedorMaterial& proveedor);
     void configurarSamplers();
     void aplicarLuces();
+    void subirLuces(ShaderProgram& programa) const;
     // Sube los uniforms del material (contrato IMaterial). Si el material es
     // nullptr, se usa el color del objeto o los valores por defecto.
     void aplicarMaterial(GameObject* objeto, const IMaterial* material);

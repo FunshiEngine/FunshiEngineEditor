@@ -25,7 +25,9 @@
 
 #include "Configuracion/EditorConfig.h"
 
+#include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <filesystem>
 #include <iostream>
@@ -33,7 +35,11 @@
 #include <queue>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 
 namespace {
 
@@ -44,6 +50,7 @@ enum class TipoComando {
     Reproducir,   // clip (ruta), handle, volumen, bucle
     Detener,      // handle
     DetenerTodo,
+    LimpiarCacheEfectos,
     Volumen,      // volumen maestro
     PosicionSonido, // reposiciona un sonido activo (handle, x, y, z)
     PosicionListener, // reposiciona el listener (camara) para el audio 3D
@@ -90,11 +97,16 @@ struct AudioEngine::Impl {
     // candados. Se declara DESPUES de backend para destruirse antes que el
     // backend del que depende.
     std::unique_ptr<GestorMusica> gestorMusica;
+    // Copia de gestorMusica->sonando() para el hilo de juego.
+    std::atomic<bool> musicaSonando{false};
     std::unique_ptr<IAudioBackend> backend;
     std::thread hilo;
     int proximoHandle = 0;
     bool cerrado = false;
     bool enEjecucion = false;
+    bool tieneListener = false;
+    float ultimoListener[3] = {0.f, 0.f, 0.f};
+    std::unordered_set<std::string> archivosValidados;
 
     explicit Impl(std::unique_ptr<IAudioBackend> b) : backend(std::move(b)) {}
 };
@@ -146,6 +158,10 @@ void ejecutarComando(AudioEngine::Impl* imp, const Comando& c) {
             imp->backend->detenerTodo();
             imp->handleAId.clear();
             break;
+        case TipoComando::LimpiarCacheEfectos:
+            imp->backend->limpiarCacheEfectos();
+            imp->handleAId.clear();
+            break;
         case TipoComando::Volumen:
             imp->backend->setVolumenMaestro(c.volumen);
             break;
@@ -177,6 +193,8 @@ void ejecutarComando(AudioEngine::Impl* imp, const Comando& c) {
             if (imp->gestorMusica) imp->gestorMusica->actualizar(c.deltaTime);
             break;
     }
+    imp->musicaSonando.store(imp->gestorMusica && imp->gestorMusica->sonando(),
+                             std::memory_order_relaxed);
 }
 
 // Hilo de trabajo: proceso comandos y, cada ~200 ms incluso en reposo, llama al
@@ -249,13 +267,27 @@ int AudioEngine::reproducir(const std::string& ruta, float volumen, bool bucle,
     if (!std::filesystem::path(ruta).is_absolute() && !EditorConfig::raizAssetsFijada().empty())
         rutaResuelta = EditorConfig::absolutizarRuta(ruta);
     // El archivo se comprueba aqui (hilo de juego) para poder avisar al que
-    // lo pidio: el backend solo puede fallar en su hilo, y entonces el que
-    // reproduce creeria que el sonido salio.
-    std::error_code ec;
-    if (!std::filesystem::is_regular_file(rutaResuelta, ec)) {
-        std::cerr << "[Audio] No se reproduce '" << ruta
-                  << "': el archivo no existe\n";
-        return -1;
+    // lo pidio. Las rutas ya validadas se cachean en memoria para evitar
+    // syscalls de disco en cada reproduccion de efectos frecuentes.
+    bool yaValidado = false;
+    {
+        std::lock_guard<std::mutex> lock(impl_->mtx);
+        yaValidado = impl_->archivosValidados.count(rutaResuelta) > 0;
+    }
+    if (!yaValidado) {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(rutaResuelta, ec)) {
+#ifdef __ANDROID__
+            __android_log_print(ANDROID_LOG_ERROR, "FunshiAudio",
+                                "No se reproduce '%s' (resuelta='%s'): el archivo no existe",
+                                ruta.c_str(), rutaResuelta.c_str());
+#endif
+            std::cerr << "[Audio] No se reproduce '" << ruta
+                      << "': el archivo no existe\n";
+            return -1;
+        }
+        std::lock_guard<std::mutex> lock(impl_->mtx);
+        impl_->archivosValidados.insert(rutaResuelta);
     }
     Comando c;
     c.tipo = TipoComando::Reproducir;
@@ -300,6 +332,17 @@ void AudioEngine::detenerTodo() {
     impl_->cv.notify_one();
 }
 
+void AudioEngine::limpiarCacheEfectos() {
+    Comando c;
+    c.tipo = TipoComando::LimpiarCacheEfectos;
+    {
+        std::lock_guard<std::mutex> lock(impl_->mtx);
+        impl_->archivosValidados.clear();
+        impl_->pila.push(std::move(c));
+    }
+    impl_->cv.notify_one();
+}
+
 void AudioEngine::setVolumenMaestro(float volumen) {
     Comando c;
     c.tipo = TipoComando::Volumen;
@@ -333,6 +376,16 @@ void AudioEngine::setListenerPosition(float x, float y, float z) {
     c.posicion[2] = z;
     {
         std::lock_guard<std::mutex> lock(impl_->mtx);
+        if (impl_->tieneListener &&
+            std::fabs(impl_->ultimoListener[0] - x) < 1e-4f &&
+            std::fabs(impl_->ultimoListener[1] - y) < 1e-4f &&
+            std::fabs(impl_->ultimoListener[2] - z) < 1e-4f) {
+            return;
+        }
+        impl_->tieneListener = true;
+        impl_->ultimoListener[0] = x;
+        impl_->ultimoListener[1] = y;
+        impl_->ultimoListener[2] = z;
         impl_->pila.push(std::move(c));
     }
     impl_->cv.notify_one();
@@ -388,6 +441,10 @@ bool AudioEngine::reproducirMusica(const std::string& ruta, float volumen,
     }
     impl_->cv.notify_one();
     return true;
+}
+
+bool AudioEngine::musicaSonando() const {
+    return impl_ && impl_->musicaSonando.load(std::memory_order_relaxed);
 }
 
 void AudioEngine::detenerMusica(float duracionFundido) {

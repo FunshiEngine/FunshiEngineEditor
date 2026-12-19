@@ -18,6 +18,9 @@
 */
 #include "Transform.h"
 
+#include "../../../Scenes/Serializacion/AdaptadorFlujo.h"
+#include "funshi/escena/Componentes.h"
+
 #include <cmath>
 #include <cstdint>
 #include <ios>
@@ -26,11 +29,6 @@
 #include <glm/gtx/matrix_decompose.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
-// Marca de version del bloque Transform. Al inicio del bloque permite:
-//  - escribir childsFreeze (que antes se perdia al guardar), y
-//  - leer escenas viejas (sin marca) retrocediendo el cursor y asumiendo el
-//    formato original (solo translate/scale/rotate, childsFreeze por defecto).
-static constexpr std::uint32_t kTransformMagic = 0x54524632u; // "TRF2"
 
 Transform::Transform() {
     // Inicializar arrays auxiliares
@@ -44,49 +42,39 @@ Transform::Transform() {
 }
 
 void Transform::serializeComponent(std::ofstream* fileNamePathContentObject) {
-    fileNamePathContentObject->write(reinterpret_cast<const char*>(&kTransformMagic),
-                                     sizeof(kTransformMagic));
-    fileNamePathContentObject->write(
-        reinterpret_cast<const char*>(&objectTranslatef), sizeof(float) * 3);
-    fileNamePathContentObject->write(
-        reinterpret_cast<const char*>(&objectScalef), sizeof(float) * 3);
-    fileNamePathContentObject->write(
-        reinterpret_cast<const char*>(&objectRotatef), sizeof(float) * 4);
-    const unsigned char freeze = childsFreeze ? 1u : 0u;
-    fileNamePathContentObject->write(reinterpret_cast<const char*>(&freeze),
-                                     sizeof(freeze));
+    funshi::escena::Escritor out;
+    funshi::escena::escribirTransform(out, aDatosEscena());
+    AdaptadorFlujo::escribir(fileNamePathContentObject, out);
 }
 
 void Transform::deserializeComponent(std::ifstream* fileNamePathContentObject) {
-    // Formato nuevo: marca + datos + childsFreeze. Formato viejo: arranca
-    // directo con translate. Se detecta por la marca; si no esta, se retrocede
-    // el cursor y se lee el layout original.
-    std::uint32_t marca = 0;
-    fileNamePathContentObject->read(reinterpret_cast<char*>(&marca),
-                                    sizeof(marca));
+    // Formato nuevo (marca "TRF2" + datos + childsFreeze) y viejo (sin marca)
+    // los resuelve el codec de FunshiEngineSceneSerialization.
+    funshi::escena::Transform datos;
+    AdaptadorFlujo::leer(fileNamePathContentObject, [&datos](funshi::escena::Lector& in) {
+        datos = funshi::escena::leerTransform(in);
+    });
+    desdeDatosEscena(datos);
+}
 
-    if (marca == kTransformMagic) {
-        fileNamePathContentObject->read(
-            reinterpret_cast<char*>(&objectTranslatef), sizeof(float) * 3);
-        fileNamePathContentObject->read(reinterpret_cast<char*>(&objectScalef),
-                                        sizeof(float) * 3);
-        fileNamePathContentObject->read(reinterpret_cast<char*>(&objectRotatef),
-                                        sizeof(float) * 4);
-        unsigned char freeze = 0;
-        fileNamePathContentObject->read(reinterpret_cast<char*>(&freeze),
-                                        sizeof(freeze));
-        childsFreeze = freeze != 0u;
-    } else {
-        fileNamePathContentObject->seekg(-static_cast<std::streamoff>(sizeof(marca)),
-                                         std::ios::cur);
-        fileNamePathContentObject->read(
-            reinterpret_cast<char*>(&objectTranslatef), sizeof(float) * 3);
-        fileNamePathContentObject->read(reinterpret_cast<char*>(&objectScalef),
-                                        sizeof(float) * 3);
-        fileNamePathContentObject->read(reinterpret_cast<char*>(&objectRotatef),
-                                        sizeof(float) * 4);
-        childsFreeze = false;
+funshi::escena::Transform Transform::aDatosEscena() const {
+    funshi::escena::Transform datos;
+    for (int i = 0; i < 3; i++) {
+        datos.posicion[i] = objectTranslatef[i];
+        datos.escala[i] = objectScalef[i];
     }
+    for (int i = 0; i < 4; i++) datos.rotacion[i] = objectRotatef[i];
+    datos.congelarHijos = childsFreeze;
+    return datos;
+}
+
+void Transform::desdeDatosEscena(const funshi::escena::Transform& datos) {
+    for (int i = 0; i < 3; i++) {
+        objectTranslatef[i] = datos.posicion[i];
+        objectScalef[i] = datos.escala[i];
+    }
+    for (int i = 0; i < 4; i++) objectRotatef[i] = datos.rotacion[i];
+    childsFreeze = datos.congelarHijos;
 
     // Actualizar los arrays auxiliares
     for (int i = 0; i < 3; i++) {
@@ -161,6 +149,22 @@ void decomposeMatrixToTransform(float inMatrix[16], Transform* t) {
     const float* M = inMatrix;
     for (int i = 0; i < 16; ++i) {
         if (!std::isfinite(M[i])) return;
+    }
+
+    // Caso degenerado (escala colapsada a 0 en al menos un eje): glm::decompose
+    // divide por la norma de cada columna y devuelve NaN, lo que antes abortaba
+    // dejando el cache global congelado en valores viejos. Aca se extraen
+    // traslacion y longitudes de columna de forma segura y finita.
+    const float colX = glm::length(glm::vec3(mat[0]));
+    const float colY = glm::length(glm::vec3(mat[1]));
+    const float colZ = glm::length(glm::vec3(mat[2]));
+    if (colX < 1e-6f || colY < 1e-6f || colZ < 1e-6f) {
+        t->setTranslatef(mat[3][0], mat[3][1], mat[3][2]);
+        t->setRotatef(0.0f, 0.0f, 1.0f, 0.0f);
+        t->setScalef(colX < 1e-6f ? 0.0f : colX,
+                     colY < 1e-6f ? 0.0f : colY,
+                     colZ < 1e-6f ? 0.0f : colZ);
+        return;
     }
 
     glm::vec3 scale;

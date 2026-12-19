@@ -62,13 +62,18 @@ std::string directorioEjecutable() {
 // o un nivel arriba, y fallback relativo al cwd). El logo esta en
 // Imagenes/Logo/.
 std::string ubicarLogoVentana() {
-    const char* nombre = "Logo/FunshiEngineGL_Isotipo_Blanco.png";
+    const char* nombres[] = {
+        "Logo/FunshiEngineGL_Isotipo_Blanco.png",
+        "FunshiEngineGL_Isotipo_Blanco.png",
+        "logo_256.png",
+        "Logo/logo_256.png",
+    };
     const std::string exeDir = directorioEjecutable();
     std::vector<std::string> carpetas;
     if (!exeDir.empty()) {
         carpetas.push_back(exeDir + "Imagenes/");
         carpetas.push_back(exeDir + "../Imagenes/");
-        carpetas.push_back(exeDir + "../FunshiEngineED/Imagenes/");
+        carpetas.push_back(exeDir + "../FunshiEngineGL/Imagenes/");
         carpetas.push_back(exeDir + "../../Imagenes/");
         carpetas.push_back(exeDir + "../../../Imagenes/");
     }
@@ -77,9 +82,11 @@ std::string ubicarLogoVentana() {
     };
     for (const char* carpeta : rutasCwd) carpetas.emplace_back(carpeta);
     for (const std::string& carpeta : carpetas) {
-        const std::string ruta = carpeta + nombre;
-        std::ifstream archivo(ruta.c_str(), std::ios::binary);
-        if (archivo.good()) return ruta;
+        for (const char* nombre : nombres) {
+            const std::string ruta = carpeta + nombre;
+            std::ifstream archivo(ruta.c_str(), std::ios::binary);
+            if (archivo.good()) return ruta;
+        }
     }
     return "";
 }
@@ -88,6 +95,7 @@ std::string ubicarLogoVentana() {
 // junto al nombre de la aplicacion). GLFW no soporta iconos en macOS, en el
 // resto el WM lo escala solo; si el PNG no aparece (build sin Imagenes/) se
 // omite sin romper el arranque.
+#if !defined(__ANDROID__)
 void aplicarIconoVentana(GLFWwindow* window) {
 #ifdef __APPLE__
     (void)window;
@@ -107,6 +115,7 @@ void aplicarIconoVentana(GLFWwindow* window) {
     stbi_image_free(pixeles);
 #endif
 }
+#endif
 
 } // namespace
 
@@ -114,6 +123,18 @@ Ventana* Ventana::instance = nullptr;
 
 Ventana::Ventana() {
     instance = this;
+}
+
+Ventana::~Ventana() {
+#if !defined(__ANDROID__)
+    if (window) {
+        glfwDestroyWindow(window);
+        window = nullptr;
+    }
+#endif
+    if (instance == this) {
+        instance = nullptr;
+    }
 }
 
 Ventana& Ventana::getInstance() {
@@ -132,7 +153,13 @@ int Ventana::getHeight() const {
     return height;
 }
 
-int Ventana::initVentana() {
+int Ventana::initVentana(const std::string& titulo, bool cargarIconoEditor) {
+#if defined(__ANDROID__)
+    (void)titulo;
+    (void)cargarIconoEditor;
+    // En Android la ventana y el contexto EGL los gestiona GameActivity/MainAndroid.
+    return Rendering::Backend::activeBackend().init() ? 0 : -1;
+#else
     if (!glfwInit()) return -1;
 
     // El engine pide un contexto 3.3 core: todo el render es moderno (shaders,
@@ -149,16 +176,28 @@ int Ventana::initVentana() {
     // exponer por extensions y mantiene el contexto en 3.3 core puro.
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
 
+    // Identificador estable en X11/Wayland para que el dock/barra de tareas
+    // asocie la ventana al .desktop y muestre el icono de FunshiEngineGL.
+#ifdef GLFW_X11_CLASS_NAME
+    glfwWindowHintString(GLFW_X11_CLASS_NAME, "FunshiEngineGL");
+    glfwWindowHintString(GLFW_X11_INSTANCE_NAME, "FunshiEngineGL");
+#endif
+#ifdef GLFW_WAYLAND_APP_ID
+    glfwWindowHintString(GLFW_WAYLAND_APP_ID, "FunshiEngineGL");
+#endif
+
     // Antialiasing por multisampling (4x): el contexto por defecto de GLFW se
     // crea sin samples y las lineas (grilla, ejes, wireframes) se ven
     // escalonadas ("a dientes"). Con MSAA el framebuffer se suaviza entero.
+    const char* tituloEfectivo =
+        titulo.empty() ? "FunshiEngineGL" : titulo.c_str();
     glfwWindowHint(GLFW_SAMPLES, 4);
-    window = glfwCreateWindow(width, height, "FunshiEngineGL", nullptr, nullptr);
+    window = glfwCreateWindow(width, height, tituloEfectivo, nullptr, nullptr);
     if (!window) {
         // Driver sin framebuffer multisampleado: se reintenta sin MSAA antes
         // de abortar (la escena se dibuja igual, solo sin suavizado de lineas).
         glfwWindowHint(GLFW_SAMPLES, 0);
-        window = glfwCreateWindow(width, height, "FunshiEngineGL", nullptr, nullptr);
+        window = glfwCreateWindow(width, height, tituloEfectivo, nullptr, nullptr);
         if (!window) {
             std::cerr << "[Ventana] No se pudo crear un contexto OpenGL 3.3 core."
                       << " El driver de la GPU no lo soporta o esta actualizado."
@@ -168,10 +207,9 @@ int Ventana::initVentana() {
         }
     }
     glfwMakeContextCurrent(window);
-    // El icono de la barra de titulo (junto al nombre de la aplicacion) se
-    // puede fijar con o sin contexto actual; se aplica apenas la ventana
-    // existe para que el WM lo muestre desde el primer frame.
-    aplicarIconoVentana(window);
+    // El icono de la barra de titulo del editor solo se busca cuando corre el
+    // editor; el juego exportado aplica su propio icono desde JuegoExportado.json.
+    if (cargarIconoEditor) aplicarIconoVentana(window);
     // Carga de las funciones modernas de GL por puntero. Se hace aqui, con el
     // contexto ya activo, y no es opcional: si falta alguna, el engine no sabe
     // dibujar. Los renderers igual la consultan por available() antes de su
@@ -191,6 +229,7 @@ int Ventana::initVentana() {
     std::cout << Rendering::Backend::activeBackend().diagnosticoGPU()
               << std::endl;
     return 0;
+#endif
 }
 
 void Ventana::redimension(int ventanaWidthEjeX, int ventanaHeightEjeY) {

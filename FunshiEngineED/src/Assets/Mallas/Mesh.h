@@ -19,9 +19,14 @@
 #ifndef MESH_H
 #define MESH_H
 
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "../../Animacion/LimitesSkinning.h"
 #include "../../Matematicas/StructVec3.h"
 
 // Region de la malla con material propio: un rango contiguo de indices y el
@@ -44,6 +49,12 @@ struct SubMalla {
 // sube a VBO/VAO. Ademas de vertices/normales/UVs, guarda el marco tangente
 // (tangente + bitangente por vertice) para normal mapping en el shader.
 struct Mesh {
+    static std::uint64_t generarIdInstancia() noexcept {
+        static std::atomic<std::uint64_t> contador{1};
+        return contador.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    std::uint64_t idInstancia = generarIdInstancia();
     std::string name;
     std::vector<vec3> vertices;
     std::vector<vec3> normals;
@@ -53,6 +64,10 @@ struct Mesh {
     std::vector<unsigned int> indices;
     // Regiones con material propio (vacio si el archivo trae una sola).
     std::vector<SubMalla> subMallas;
+    // Skinning esqueletico opcional (hasta 4 huesos por vertice).
+    std::vector<std::array<int, kMaxInfluenciasVertice>> boneIds;
+    std::vector<std::array<float, kMaxInfluenciasVertice>> boneWeights;
+    std::shared_ptr<DatosEsqueleto> esqueleto;
 
     bool isEmpty() const { return vertices.empty(); }
 
@@ -81,6 +96,10 @@ struct Mesh {
     bool hasUvs() const {
         return !uvs.empty() && uvs.size() == vertices.size();
     }
+
+    // Skinning valido: esqueleto con huesos e influencias alineadas a vertices.
+    // Definida en MeshSkinning.cpp (necesita Esqueleto.h, que depende de glm).
+    bool hasSkinning() const;
 
     // Calcula una normal por vertice a partir de las caras: acumula la normal
     // de cada triángulo (producto cruz, que ya viene ponderado por el area) en

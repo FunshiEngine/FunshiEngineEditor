@@ -71,6 +71,27 @@ nlohmann::json entradaAJson(const EntradaAssets& entrada) {
     for (std::size_t i = 0; i < caras.size(); ++i)
         if (!caras[i]->empty())
             objeto[CARAS_CUBEMAP[i]] = *caras[i];
+    if (!entrada.interfazHtml.empty())
+        objeto["interfazHtml"] = entrada.interfazHtml;
+    if (!entrada.uiTexturas.empty()) {
+        bool alguna = false;
+        for (const std::string& t : entrada.uiTexturas)
+            if (!t.empty()) { alguna = true; break; }
+        if (alguna) {
+            nlohmann::json uiTex = nlohmann::json::array();
+            for (const std::string& t : entrada.uiTexturas)
+                uiTex.push_back(t);
+            objeto["uiTexturas"] = std::move(uiTex);
+        }
+    }
+    if (!entrada.particulasPerfil.empty())
+        objeto["particulasPerfil"] = entrada.particulasPerfil;
+    if (!entrada.particulasTextura.empty())
+        objeto["particulasTextura"] = entrada.particulasTextura;
+    if (!entrada.animacionClip.empty())
+        objeto["animacionClip"] = entrada.animacionClip;
+    if (!entrada.animacionGrafo.empty())
+        objeto["animacionGrafo"] = entrada.animacionGrafo;
     return objeto;
 }
 
@@ -108,6 +129,28 @@ bool jsonAEntrada(const nlohmann::json& objeto, EntradaAssets& entrada) {
         if (objeto.contains(CARAS_CUBEMAP[i]) &&
             objeto[CARAS_CUBEMAP[i]].is_string())
             *caras[i] = objeto[CARAS_CUBEMAP[i]].get<std::string>();
+    if (objeto.contains("interfazHtml") && objeto["interfazHtml"].is_string())
+        entrada.interfazHtml = objeto["interfazHtml"].get<std::string>();
+    if (objeto.contains("uiTexturas") && objeto["uiTexturas"].is_array()) {
+        for (const auto& t : objeto["uiTexturas"]) {
+            entrada.uiTexturas.push_back(t.is_string() ? t.get<std::string>()
+                                                       : std::string());
+        }
+    }
+    if (objeto.contains("particulasPerfil") &&
+        objeto["particulasPerfil"].is_string())
+        entrada.particulasPerfil =
+            objeto["particulasPerfil"].get<std::string>();
+    if (objeto.contains("particulasTextura") &&
+        objeto["particulasTextura"].is_string())
+        entrada.particulasTextura =
+            objeto["particulasTextura"].get<std::string>();
+    if (objeto.contains("animacionClip") &&
+        objeto["animacionClip"].is_string())
+        entrada.animacionClip = objeto["animacionClip"].get<std::string>();
+    if (objeto.contains("animacionGrafo") &&
+        objeto["animacionGrafo"].is_string())
+        entrada.animacionGrafo = objeto["animacionGrafo"].get<std::string>();
     return true;
 }
 
@@ -117,6 +160,7 @@ bool ManifiestoAssetsCore::escribirArchivo(
     const std::string& ruta, const std::map<int, EntradaAssets>& entradas) {
     nlohmann::json documento;
     documento["version"] = VERSION_MANIFIESTO;
+    documento["formatoEscena"] = 2;
     nlohmann::json assets = nlohmann::json::object();
     for (const auto& [id, entrada] : entradas)
         assets[std::to_string(id)] = entradaAJson(entrada);
@@ -172,6 +216,17 @@ void ManifiestoAssetsCore::relativizarEntrada(EntradaAssets& entrada) {
         script = EditorConfig::relativizarRuta(script);
     for (std::string* cara : carasCubemap(entrada))
         *cara = EditorConfig::relativizarRuta(*cara);
+    entrada.interfazHtml = EditorConfig::relativizarRuta(entrada.interfazHtml);
+    for (std::string& textura : entrada.uiTexturas)
+        textura = EditorConfig::relativizarRuta(textura);
+    entrada.particulasPerfil =
+        EditorConfig::relativizarRuta(entrada.particulasPerfil);
+    entrada.particulasTextura =
+        EditorConfig::relativizarRuta(entrada.particulasTextura);
+    entrada.animacionClip =
+        EditorConfig::relativizarRuta(entrada.animacionClip);
+    entrada.animacionGrafo =
+        EditorConfig::relativizarRuta(entrada.animacionGrafo);
 }
 
 void ManifiestoAssetsCore::absolutizarEntrada(EntradaAssets& entrada) {
@@ -182,6 +237,17 @@ void ManifiestoAssetsCore::absolutizarEntrada(EntradaAssets& entrada) {
         script = EditorConfig::absolutizarRuta(script);
     for (std::string* cara : carasCubemap(entrada))
         *cara = EditorConfig::absolutizarRuta(*cara);
+    entrada.interfazHtml = EditorConfig::absolutizarRuta(entrada.interfazHtml);
+    for (std::string& textura : entrada.uiTexturas)
+        textura = EditorConfig::absolutizarRuta(textura);
+    entrada.particulasPerfil =
+        EditorConfig::absolutizarRuta(entrada.particulasPerfil);
+    entrada.particulasTextura =
+        EditorConfig::absolutizarRuta(entrada.particulasTextura);
+    entrada.animacionClip =
+        EditorConfig::absolutizarRuta(entrada.animacionClip);
+    entrada.animacionGrafo =
+        EditorConfig::absolutizarRuta(entrada.animacionGrafo);
 }
 
 std::string ManifiestoAssetsCore::resolverRuta(
@@ -199,5 +265,12 @@ bool ManifiestoAssetsCore::entradaVacia(const EntradaAssets& entrada) {
         if (!textura.empty()) return false;
     for (const std::string* cara : carasCubemap(entrada))
         if (!cara->empty()) return false;
+    if (!entrada.interfazHtml.empty()) return false;
+    for (const std::string& textura : entrada.uiTexturas)
+        if (!textura.empty()) return false;
+    if (!entrada.particulasPerfil.empty()) return false;
+    if (!entrada.particulasTextura.empty()) return false;
+    if (!entrada.animacionClip.empty()) return false;
+    if (!entrada.animacionGrafo.empty()) return false;
     return true;
 }

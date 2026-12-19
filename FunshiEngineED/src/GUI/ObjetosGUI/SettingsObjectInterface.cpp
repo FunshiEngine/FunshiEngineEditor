@@ -17,10 +17,13 @@
     SPDX-License-Identifier: Apache-2.0
 */
 #include "SettingsObjectInterfaceDetalle.h"
+#include "../../Objetos/ObjetoEscena.h"
 
 SettingsObjectInterface::SettingsObjectInterface(GameObject* object,
                                                  bool stateGUI)
-    : GeneralUserInterface("Settings", stateGUI, ImGuiWindowFlags_MenuBar) {
+    // Sin barra de menu: el Inspector no tiene menu propio y la barra vacia
+    // dejaba una franja gris entre la pestana y el contenido.
+    : GeneralUserInterface("Settings", stateGUI, ImGuiWindowFlags_None) {
     this->object = object;
     listaDESettingsComponent = new ListaDE<SettingsComponent*>();
     if (object && !object->getComponents()->isEmpty()) {
@@ -55,6 +58,7 @@ void SettingsObjectInterface::desvincular() {
     }
     object = nullptr;
     tagBufferOwner_ = nullptr;
+    tagSincronizado_.clear();
 }
 
 void SettingsObjectInterface::setEventBus(EventBus* bus) {
@@ -67,13 +71,14 @@ void SettingsObjectInterface::setEventBus(EventBus* bus) {
     if (events) {
         eventSubscription = events->subscribe([this](const SceneEvent& event) {
             if (event.type == SceneEventType::ObjectDeleted) {
-                if (event.object == object) {
+                if (object && object->getHandle() == event.object) {
                     desvincular();
                 }
             } else if (event.type == SceneEventType::SceneCleared) {
                 desvincular();
             } else if (event.type == SceneEventType::ComponentStructureChanged) {
-                if (event.object == object && !iterandoComponentes) {
+                if (object && object->getHandle() == event.object &&
+                    !iterandoComponentes) {
                     // Solo el alta/baja de un componente invalida paneles. Un
                     // cambio de propiedad no llega por este evento.
                     reconciliarComponentes();
@@ -185,6 +190,8 @@ void SettingsObjectInterface::crearSettingsFaltantes() {
         for (const DescriptorComponente& descriptor :
              CatalogoComponentes::instancia().descriptores()) {
             if (!descriptor.crearPanel) continue;
+            // La raiz solo muestra las propiedades de la escena.
+            if (dynamic_cast<ObjetoEscena*>(object) && !descriptor.soloRaiz) continue;
             Position<Component*>* posicion = componentes->first();
             while (posicion != nullptr) {
                 Component* componente = posicion->getElement();
@@ -195,9 +202,11 @@ void SettingsObjectInterface::crearSettingsFaltantes() {
                         descriptor.crearPanel(componente, object, contexto);
                     // Cada panel edita SU componente (importa cuando hay
                     // varios del mismo tipo en el objeto).
-                    if (panel) panel->fijarObjetivo(componente);
-                    if (panel)
+                    if (panel) {
+                        panel->fijarObjetivo(componente);
+                        panel->setEditorEventBus(editorEventBus_);
                         listaDESettingsComponent->addLast(panel.release());
+                    }
                 }
                 posicion = (posicion != componentes->last())
                                ? componentes->next(posicion)

@@ -48,16 +48,41 @@ struct MeshData {
     std::size_t bitangentCount = 0;
     const unsigned int* indices = nullptr;
     std::size_t indexCount = 0;
+    // Skinning esqueletico opcional: 4 floats por vertice (indices y pesos).
+    const float* boneIds = nullptr;
+    std::size_t boneIdCount = 0;
+    const float* boneWeights = nullptr;
+    std::size_t boneWeightCount = 0;
 };
 
-// Pixels RGBA8 sin firmar de una imagen CPU (para subir texturas 2D).
+// Filtro de muestreo de texturas 2D: Linear suaviza texels (por defecto),
+// Nearest conserva bordes nitidos de sprites pixel-art / arcade.
+enum class TextureFilter { Linear, Nearest };
+
+// Formato de los pixels de una imagen 2D:
+//  - RGBA8: 4 bytes por pixel (color), el caso general.
+//  - R8:    1 byte por pixel (mascaras: huecos de un terreno, densidades).
+//  - R16:   un uint16_t por pixel, en el orden de bytes de la maquina
+//           (alturas de un terreno sin escalones). El shader lo lee en [0, 1].
+enum class TextureFormat { RGBA8, R8, R16 };
+
+// Bytes por pixel de un formato.
+constexpr int bytesPorPixel(TextureFormat formato) {
+    return formato == TextureFormat::RGBA8 ? 4 : (formato == TextureFormat::R16 ? 2 : 1);
+}
+
+// Pixels de una imagen CPU (para subir texturas 2D), en el formato indicado
+// (RGBA8 si no se dice otro).
 struct Image2D {
     int width = 0;
     int height = 0;
     const unsigned char* pixels = nullptr;
+    TextureFormat format = TextureFormat::RGBA8;
     // Genera la cadena de mipmaps (muestreo trilinear al minificar). Si el
     // backend no puede generarlos cae a lineal (solo el nivel base).
     bool generateMipmaps = false;
+    TextureFilter filter = TextureFilter::Linear;
+    bool clampToEdge = false;
 };
 
 // Funcion de comparacion de profundidad, en los terminos de la interfaz (no los
@@ -137,6 +162,40 @@ public:
     // (p. ej. la vista web offscreen), evitando crear/destruir la textura cada
     // frame.
     virtual void updateTexture2D(Handle texture, const Image2D& image) = 0;
+    // Reescribe solo un rectangulo de una textura 2D ya creada (x, y desde la
+    // esquina del primer pixel). image.width/height son el tamano del
+    // rectangulo y image.pixels sus pixels, en el formato con que se creo la
+    // textura. Es lo que usa un pincel: sube la zona tocada y no la textura
+    // entera.
+    virtual void updateTexture2DRegion(Handle texture, int x, int y,
+                                       const Image2D& image) = 0;
+
+    // --- Arreglo de texturas 2D ----------------------------------------------
+    // Varias imagenes del mismo tamano y formato en una sola textura que el
+    // shader lee como sampler2DArray. El terreno guarda ahi sus capas de
+    // pintura y sus texturas: asi la cantidad de capas no depende de las
+    // unidades de textura. Se crea vacio y cada capa se escribe con
+    // updateTexture2DArray. Las implementaciones por defecto no hacen nada
+    // (un backend sin arreglos devuelve kInvalidHandle).
+    struct DescArregloTexturas2D {
+        int width = 0;
+        int height = 0;
+        int layers = 0;
+        TextureFormat format = TextureFormat::RGBA8;
+        TextureFilter filter = TextureFilter::Linear;
+        bool generateMipmaps = false;
+        bool clampToEdge = false;
+    };
+    virtual Handle createTexture2DArray(const DescArregloTexturas2D&) { return kInvalidHandle; }
+    virtual void destroyTexture2DArray(Handle) {}
+    virtual void bindTexture2DArray(Handle, int /*unit*/) {}
+    // Escribe un rectangulo de una capa; image.pixels en el formato del
+    // arreglo (el filtro y el clamp de image no se usan).
+    virtual void updateTexture2DArray(Handle, int /*capa*/, int /*x*/, int /*y*/,
+                                      const Image2D&) {}
+    // Rehace la cadena de mipmaps (si el arreglo se creo con mipmaps) despues
+    // de escribir las capas.
+    virtual void generateMipmaps2DArray(Handle) {}
 
     // --- Textura Cubemap -----------------------------------------------------
     // 6 imagenes, una por cara (+X, -X, +Y, -Y, +Z, -Z). Todas deben tener
@@ -162,6 +221,12 @@ public:
     virtual void useProgram(Handle program) = 0;
     virtual int uniformLocation(Handle program, const char* name) = 0;
     virtual void setUniformMat4(int location, const glm::mat4& value) = 0;
+    // Sube un arreglo contiguo de matrices 4x4 (p. ej. uBones[MAX_BONES] para
+    // skinning en GPU). Tiene implementacion por defecto para no romper mocks.
+    virtual void setUniformMat4Array(int location, const glm::mat4* values,
+                                     int count) {
+        if (count > 0 && values) setUniformMat4(location, values[0]);
+    }
     virtual void setUniformMat3(int location, const glm::mat3& value) = 0;
     virtual void setUniformVec3(int location, const glm::vec3& value) = 0;
     virtual void setUniformVec4(int location, const float* value) = 0;
@@ -239,6 +304,14 @@ public:
     // las constantes de abajo para no filtrar valores de GL a la capa de
     // escena.
     virtual void setDepthFunc(DepthFunc func) = 0;
+
+    // --- Dibujo en aristas (vista "Malla" del editor) -------------------------
+    // Con el modo prendido los triangulos se dibujan solo con sus aristas
+    // (glPolygonMode). OpenGL ES no tiene ese modo: alli supportsWireframe()
+    // devuelve false y el setter no hace nada (lo mismo en un backend que no
+    // lo implemente).
+    virtual bool supportsWireframe() const { return false; }
+    virtual void setWireframeEnabled(bool /*enabled*/) {}
 
     // --- Pasada a pantalla completa (sin atributos) ---------------------------
     // Dibuja un triangulo que cubre el viewport con el programa YA en uso. El

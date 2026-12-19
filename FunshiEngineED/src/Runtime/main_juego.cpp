@@ -37,6 +37,7 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include "../Assets/Imagenes/StbImageLoader.h"
 #include "../Scenes/GameScene.h"
 #include "../Configuracion/EditorConfig.h"
 #include "../Configuracion/ProjectPaths.h"
@@ -47,6 +48,7 @@
 #include "../Input/EditorInput.h"
 #include "../GUI/Estado/EstadoInterfazImGui.h"
 #include "../Hilos/HiloActual.h"
+#include "../Hilos/MotorHilos.h"
 #include "../Rendering/Backend/IRenderBackend.h"
 #include "../Rendering/Cielo/FondoEscena.h"
 #include "../Behaviour/ScriptRuntime.h"
@@ -157,18 +159,29 @@ int EjecutarJuego(int argc, char* argv[]) {
     // HiloActual.h).
     Hilos::fijarHiloPrincipal();
 
-    // 2. Registrar el callback de errores de GLFW antes de crear la ventana.
+    // 2. Leer manifiesto JuegoExportado.json ANTES de crear la ventana para
+    // aplicar el titulo del juego desde el inicio y evitar sondeos de logo del
+    // editor. Tambien se desactiva el hot-reload de scripts en produccion.
+    ScriptRuntime::setHotReloadHabilitado(false);
+    std::string dirEjecutable = ProjectPaths::directorioEjecutable();
+    ConfigJuegoExportado::Datos configJuego;
+    if (!ConfigJuegoExportado::leer(
+            ConfigJuegoExportado::rutaPorDefecto(dirEjecutable), configJuego)) {
+        std::cerr << "Advertencia: no se encontro JuegoExportado.json, usando configuracion por defecto\n";
+        configJuego.proyecto = "JuegoExportado";
+    }
+    const std::string& nombreProyecto = configJuego.proyecto;
+
+    // 3. Registrar el callback de errores de GLFW antes de crear la ventana.
     // Ventana::initVentana llama a glfwInit(); no se duplica aqui.
     glfwSetErrorCallback([](int error, const char* desc) {
         std::cerr << "[GLFW] error " << error << ": " << desc << '\n';
     });
 
-    // 3. Crear ventana (Ventana llama a glfwInit internamente, crea la ventana,
+    // 4. Crear ventana (Ventana llama a glfwInit internamente, crea la ventana,
     // inicializa el contexto 3.3 core y carga las funciones de OpenGL).
     Ventana* auxVentana = new Ventana();
-    // Sin ventana no hay contexto de OpenGL ni entrada: seguir adelante
-    // dejaria el motor operando sobre una ventana nula.
-    if (auxVentana->initVentana() != 0) {
+    if (auxVentana->initVentana(nombreProyecto, false) != 0) {
         std::cerr << "No se pudo crear la ventana de OpenGL 3.3; el juego "
                      "no puede arrancar\n";
         delete auxVentana;
@@ -176,47 +189,55 @@ int EjecutarJuego(int argc, char* argv[]) {
     }
     GLFWwindow* window = auxVentana->getWindow();
 
-    // 4. ImGui init (contexto básico, SIN GUIManager del editor)
-    // En juego exportado NO se crean GUIManager, MenuGUI, TreeFilesInterface, etc.
+    // 5. ImGui init (contexto basico, SIN GUIManager ni Docking del editor)
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO(); (void)io;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.IniFilename = nullptr; // No guardar imgui.ini en juego exportado
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);
-    // El contexto OpenGL es 3.3 core (ver Ventana::initVentana); el GLSL
-    // version string debe coincidir. "#version 460" provocaba que ImGui no
-    // pudiera compilar sus shaders internos y el frame quedaba en negro.
     ImGui_ImplOpenGL3_Init("#version 330 core");
 
-    // 5. GameScene (nucleo: render, fisica, scripts, input)
-    // El constructor que NO requiere GUIManager - solo para runtime. El backend
-    // de render se le pasa igual: sin el, la escena no tiene con que dibujar.
+    // 6. GameScene (nucleo: render, fisica, scripts, input)
     GameScene* scene = new GameScene(nullptr,
                                      Rendering::Backend::activeBackend());
-
-    // 6. Leer manifiesto JuegoExportado.json junto al binario para obtener metadatos
-    // El juego exportado NO replica la estructura FunshiEngine-DATA/Proyects: las escenas
-    // y assets están directamente en scenes/ y assets/ junto al ejecutable.
-    std::string dirEjecutable = ProjectPaths::directorioEjecutable();
-    std::string nombreProyecto;
-    bool modoJuego = true;
-    if (!ConfigJuegoExportado::leer(ConfigJuegoExportado::rutaPorDefecto(dirEjecutable), nombreProyecto, modoJuego)) {
-        std::cerr << "Advertencia: no se encontro JuegoExportado.json, usando configuracion por defecto\n";
-        nombreProyecto = "JuegoExportado";
+    // Icono de ventana del juego exportado (si se configuro en la exportacion).
+    if (window && !configJuego.icono.empty()) {
+        const fs::path rutaIcono = fs::path(dirEjecutable) / configJuego.icono;
+        std::error_code ecIcono;
+        if (fs::is_regular_file(rutaIcono, ecIcono) && !ecIcono) {
+            try {
+                StbImageLoader loader;
+                std::shared_ptr<Image> img = loader.load(rutaIcono.string());
+                if (img && !img->isEmpty() && img->width > 0 && img->height > 0) {
+                    // StbImageLoader entrega filas de abajo hacia arriba (OpenGL);
+                    // GLFW espera RGBA de arriba hacia abajo.
+                    const std::size_t stride = static_cast<std::size_t>(img->width) * 4u;
+                    std::vector<unsigned char> pixelesTopDown(img->pixels.size());
+                    for (int y = 0; y < img->height; ++y) {
+                        const std::size_t srcRow =
+                            static_cast<std::size_t>(img->height - 1 - y) * stride;
+                        const std::size_t dstRow = static_cast<std::size_t>(y) * stride;
+                        std::memcpy(pixelesTopDown.data() + dstRow,
+                                    img->pixels.data() + srcRow, stride);
+                    }
+                    GLFWimage glfwIcon{};
+                    glfwIcon.width = img->width;
+                    glfwIcon.height = img->height;
+                    glfwIcon.pixels = pixelesTopDown.data();
+                    glfwSetWindowIcon(window, 1, &glfwIcon);
+                }
+            } catch (const std::exception& e) {
+                std::cerr << "[juego] No se pudo aplicar el icono de ventana: "
+                          << e.what() << '\n';
+            }
+        }
     }
 
-    // 7. Crear directorios de trabajo si no existen (scripts y cache)
-    const std::string dirEjecutableConBarra = dirEjecutable.back() == '/' || dirEjecutable.back() == '\\' 
+    const std::string dirEjecutableConBarra = dirEjecutable.back() == '/' || dirEjecutable.back() == '\\'
         ? dirEjecutable : dirEjecutable + "/";
-    const std::string scriptsDir = dirEjecutableConBarra + "scripts";
-    const std::string cacheDir = dirEjecutableConBarra + "cache";
-    
     std::error_code ec;
-    fs::create_directories(scriptsDir, ec);
-    fs::create_directories(cacheDir, ec);
 
     // 8. Cargar escena desde la estructura simplificada del juego exportado
     // Las escenas están en scenes/ junto al ejecutable, NO en FunshiEngine-DATA/Proyects.
@@ -226,22 +247,45 @@ int EjecutarJuego(int argc, char* argv[]) {
     // contra el cwd desde donde se lanzo (que dejaria las mallas sin
     // encontrar y la pantalla en negro).
     EditorConfig::fijarRaizAssets(dirEjecutable);
-    const std::string sceneBBDD = dirEjecutableConBarra + "scenes/Scene.db";
-    const std::string sceneDir = dirEjecutableConBarra + "scenes/SceneDir";
-    
-    if (fs::exists(sceneBBDD)) {
-        scene->loadScene(sceneBBDD, sceneDir);
-        std::cout << "[juego] Escena cargada desde: " << sceneBBDD << '\n';
+    scene->setDimension(configJuego.dimension);
+    // Escenas del juego: scenes/Escenas.json con una carpeta por escena (o,
+    // en un juego exportado antes de las escenas, scenes/Scene.db). Arranca en
+    // la inicial y los scripts pueden pasar a cualquiera.
+    CatalogoEscenasJuego::Catalogo escenasJuego;
+    std::string errorEscenas;
+    if (CatalogoEscenasJuego::leerExportado(dirEjecutableConBarra + "scenes",
+                                             escenasJuego, errorEscenas)) {
+        const CatalogoEscenasJuego::Escena* inicial =
+            CatalogoEscenasJuego::actual(escenasJuego);
+        scene->loadScene(inicial->rutaBBDD, inicial->rutaDir);
+        scene->setActiveCameraById(inicial->camaraActivaId >= 0
+                                       ? inicial->camaraActivaId
+                                       : configJuego.camaraActivaId);
+        scene->fijarFuenteEscenas([escenasJuego]() { return escenasJuego; });
+        std::cout << "[juego] Escena '" << inicial->nombre << "' cargada desde: "
+                  << inicial->rutaBBDD << '\n';
     } else {
-        std::cerr << "[juego] ADVERTENCIA: No se encontro Scene.db en: " << sceneBBDD << '\n';
+        std::cerr << "[juego] ADVERTENCIA: " << errorEscenas << '\n';
         std::cerr << "[juego] Iniciando con escena vacia (el juego seguira ejecutandose)\n";
         // No cargar escena - GameScene arranca con una escena vacía por defecto
     }
 
-    // configurarProyecto() asegura la estructura de carpetas del proyecto
-    // (Memory/ y src<nombre>/). Debe llamarse DESPUES de loadScene para que la
-    // escena ya exista.
-    scene->configurarProyecto(nombreProyecto);
+    // En juego exportado NO se llama configurarProyecto(): no debe crear
+    // FunshiEngine-DATA/Proyects en la maquina del jugador. Solo se cargan las
+    // acciones de entrada empaquetadas junto al ejecutable.
+    {
+        const std::string rutaBase =
+            dirEjecutableConBarra + "Data/InputActions.json";
+        const std::string rutaPerfil =
+            dirEjecutableConBarra + "Data/InputActionsPerfil.json";
+        if (fs::exists(rutaBase, ec)) {
+            scene->cargarAccionesJuego(rutaBase, true);
+        }
+        scene->getInputScripts().mapaAcciones().fijarRutaPerfil(rutaPerfil);
+        if (fs::exists(rutaPerfil, ec)) {
+            scene->cargarAccionesJuego(rutaPerfil, false);
+        }
+    }
 
     // 9. Maquina de estados y orquestador
     ApplicationStateMachine appStateMachine;
@@ -300,6 +344,7 @@ int EjecutarJuego(int argc, char* argv[]) {
         // update() avanza la fisica, los scripts y las animaciones.
         // gameScene() dibuja el frame con el estado ya actualizado.
         scene->update(Time::getDeltaTime());
+        input->aplicarModoCursor(window);
 
         // El frame arranca limpio: el color de fondo del perfil y el buffer de
         // profundidad a cero. Sin esta limpieza el test de profundidad
@@ -307,8 +352,11 @@ int EjecutarJuego(int argc, char* argv[]) {
         // los drivers) y ni el cielo ni la geometria se dibujan: la pantalla
         // queda en negro. El editor hace lo mismo desde el arranque del
         // frame; el juego exportado lo hace aqui.
-        FondoEscena::limpiar(Rendering::Backend::activeBackend(),
-                             scene->getApariencia());
+        {
+            float fondo[3];
+            scene->colorFondo(fondo);
+            FondoEscena::limpiar(Rendering::Backend::activeBackend(), fondo);
+        }
 
         scene->gameScene();
 
@@ -318,10 +366,19 @@ int EjecutarJuego(int argc, char* argv[]) {
         glfwSwapBuffers(window);
     }
 
-    // 14. Cleanup ordenado (igual que main.cpp, sin GUIManager)
-    scene->cerrarSimulacionAntesDeGuardar();
+    // 14. Cleanup ordenado: en juego exportado no se recarga ningun snapshot
+    // al salir; se detienen scripts/servicios y se libera escena antes de cerrar
+    // ImGui y destruir la ventana GL.
+    scene->limpiarRuntimeSimulacion(true);
     scene->descargarScripts();
     ScriptRuntime::apagarScripts();
+
+    delete input;
+    input = nullptr;
+    delete scene;
+    scene = nullptr;
+
+    MotorHilos::apagarCompartido();
 
 #ifdef FUNSHI_CEF
     WebUIRuntime::apagar();
@@ -331,9 +388,8 @@ int EjecutarJuego(int argc, char* argv[]) {
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
 
-    delete input;
-    delete scene;
     delete auxVentana;
+    auxVentana = nullptr;
     glfwTerminate();
     return 0;
 }

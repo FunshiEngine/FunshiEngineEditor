@@ -37,8 +37,13 @@
 #include "../GUI/Estado/EstadoInterfazImGui.h"
 #include "../GUI/Navegacion/SidebarOrbitaGUI.h"
 #include "../GUI/Terminal/TerminalInterface.h"
+#include "../GUI/EditorTexto/EditorTextoInterface.h"
 #include "../GUI/ModsGUI/PanelesModsInterface.h"
 #include "../GUI/EfectosGUI/AnimacionesParticulasInterface.h"
+#include "../GUI/Escenas/PanelEscenas.h"
+#include "../GUI/EspaciosTrabajo/EditorAnimaciones.h"
+#include "../GUI/EspaciosTrabajo/EditorSprites.h"
+#include "../GUI/EspaciosTrabajo/EspacioTrabajo.h"
 #include "../Herramientas/IconosGUI/IconosGUI.h"
 #include "../Herramientas/IconosGUI/CatalogoIconos.h"
 #include "../Herramientas/IconosGUI/ReglaIconoCatalogo.h"
@@ -55,11 +60,18 @@ class EventBus;
 class GameObject;
 class AudioEngine;
 class IPreviewMaterial;
+class TextureManager;
 
 using namespace std;
 
 class GUIManager {
 private:
+    // El bus del editor se declara primero para sobrevivir a todos los paneles
+    // que conservan un puntero no propietario hacia el durante ~GUIManager().
+    EditorEventBus eventosEditor;
+    std::vector<std::size_t> tokensEventosEditor_;
+    SceneRegistry* scene_ = nullptr;
+
     // Use unique_ptr for owned resources
     // menuGUI es la fachada del paquete MenuGUI (GUI de inicio del motor):
     // GUIManager y main solo conversan con ella, no con las clases internas.
@@ -84,12 +96,20 @@ private:
     std::unique_ptr<ContentFolderInterface> contentOfThisFolder;
     std::unique_ptr<StatusBarInterface> statusBarGUI;
     std::unique_ptr<TerminalInterface> terminalGUI;
+    std::unique_ptr<EditorTextoInterface> editorTextoGUI;
     // Paneles que aportan los mods cargados. Cada uno es una ventana propia
     // que dibuja el motor alrededor del callback que entrego el mod.
     std::unique_ptr<PanelesModsInterface> panelesModsGUI;
     // Taller de efectos: perfil de particulas configurado en la ventana y
     // generado como archivo de assets (el explorador lo ofrece al arrastre).
     std::unique_ptr<AnimacionesParticulasInterface> animacionesParticulasGUI;
+    // Escenas del proyecto: la lista, el cambio de escena y sus dialogos.
+    std::unique_ptr<PanelEscenas> panelEscenasGUI;
+    // Espacios de trabajo a pantalla completa (pestanas Animaciones / Sprites).
+    std::unique_ptr<EditorAnimaciones> editorAnimacionesGUI;
+    std::unique_ptr<EditorSprites> editorSpritesGUI;
+    EspacioTrabajoEditor espacioActivo_ = EspacioTrabajoEditor::Escena;
+    DimensionProyecto dimensionProyecto_ = DimensionProyecto::TresD;
     // Estado de la interfaz (la captura de teclado y mouse de ImGui): el
     // input lo consulta para saber si una tecla es de un widget.
     std::unique_ptr<EstadoInterfazImGui> estadoInterfaz;
@@ -105,11 +125,6 @@ private:
     AudioEngine* audioMotor = nullptr;
     // Vista previa de material (inyectada por la escena).
     IPreviewMaterial* previewMaterial = nullptr;
-
-    // Canal de eventos de GUI interna (ARQUITECTURA_ESTADOS_GUI.md §4.2B).
-    // El dueño del bus es GUIManager (su registro central de ventanas): el
-    // menu, la escena y main publican/suscriben sin conocerse entre si.
-    EditorEventBus eventosEditor;
 
     // Registro de ventanas del editor: cada ventana se registra al crearse y
     // el gestor no lleva una lista fija. Asi, restaurar el estado, obtenerlo o
@@ -144,6 +159,7 @@ public:
     IconosGUI* getIconosGUI() noexcept { return iconosGUI.get(); }
     StatusBarInterface* getStatusBarGUI();
     TerminalInterface* getTerminalGUI() noexcept { return terminalGUI.get(); }
+    EditorTextoInterface* getEditorTextoGUI() noexcept { return editorTextoGUI.get(); }
     PanelesModsInterface* getPanelesModsGUI() noexcept {
         return panelesModsGUI.get();
     }
@@ -151,6 +167,18 @@ public:
     AnimacionesParticulasInterface* getAnimacionesParticulasGUI() noexcept {
         return animacionesParticulasGUI.get();
     }
+    PanelEscenas* getPanelEscenasGUI() noexcept { return panelEscenasGUI.get(); }
+    EditorAnimaciones* getEditorAnimacionesGUI() noexcept {
+        return editorAnimacionesGUI.get();
+    }
+    EditorSprites* getEditorSpritesGUI() noexcept {
+        return editorSpritesGUI.get();
+    }
+    EspacioTrabajoEditor espacioActivo() const noexcept {
+        return espacioActivo_;
+    }
+    void setEspacioActivo(EspacioTrabajoEditor espacio) noexcept;
+    void setTextureManager(TextureManager* manager);
     // Estado de la interfaz: el input lo consulta para saber si el teclado o
     // el mouse pertenecen a un widget.
     IEstadoInterfaz* getEstadoInterfaz() noexcept { return estadoInterfaz.get(); }
@@ -171,6 +199,7 @@ public:
 
     // Configura la ruta y el nombre del proyecto en el explorador de archivos
     void configurarProyecto(const std::string& nombreProyecto);
+    void setDimensionProyecto(DimensionProyecto dimension);
 
     // Persistencia del estado de las ventanas (EditorConfig): restaura el
     // stateGUI de cada ventana persistente por su nombre y recoge el estado
@@ -184,6 +213,6 @@ public:
     void setEstadoVentana(const std::string& nombre, bool abierta);
     // Refresca las casillas del menu "Ventanas" de la barra con el estado
     // actual de los paneles (se llama una vez por frame).
-    void sincronizarVentanasMenu();
+    void sincronizarVentanasMenu(bool ventanaCamarasAbierta = false);
 };
 #endif

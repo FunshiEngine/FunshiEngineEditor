@@ -17,6 +17,7 @@
     SPDX-License-Identifier: Apache-2.0
 */
 #include "PrefabLibrary.h"
+#include "ObjetoEscena.h"
 
 #include <filesystem>
 #include <iostream>
@@ -32,8 +33,13 @@ std::string PrefabLibrary::directorioPrefabs() const {
     return (base / "Prefabs").string();
 }
 
-void PrefabLibrary::recargar() {
+void PrefabLibrary::limpiar() {
     cache_.clear();
+    cachePorRuta_.clear();
+}
+
+void PrefabLibrary::recargar() {
+    limpiar();
     fs::path dir = directorioPrefabs();
     // Escaneo de solo lectura: si la carpeta no existe no hay nada que
     // listar, pero tampoco se crea. Refrescar no debe tirar carpetas (y con
@@ -50,7 +56,10 @@ void PrefabLibrary::recargar() {
 
 Prefab* PrefabLibrary::crearPrefab(
     const std::string& nombre, GameObject* raiz, EditorController* editor) {
-    
+    // La raiz de la escena no es un objeto: sus hijos son la escena entera
+    // y sus propiedades no tienen sentido fuera de ella.
+    if (!raiz || dynamic_cast<ObjetoEscena*>(raiz)) return nullptr;
+
     std::string nombreFinal = nombre;
     int sufijo = 1;
     while (cache_.count(nombreFinal) || fs::exists(fs::path(directorioPrefabs()) / (nombreFinal + ".prefab"))) {

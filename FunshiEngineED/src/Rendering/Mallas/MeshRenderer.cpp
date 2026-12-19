@@ -75,6 +75,23 @@ void MeshRenderer::clearCache() {
     mallasSinNormales_.clear();
 }
 
+void MeshRenderer::limpiarMallas() {
+    gpu_.clear();
+    mallasSinNormales_.clear();
+}
+
+void MeshRenderer::purgarTexturasExpiradas() {
+    for (auto it = gpuTexturas_.begin(); it != gpuTexturas_.end();) {
+        if (it->second.ref.expired()) {
+            it = gpuTexturas_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    texturasFallidas_.clear();
+    if (textureManager_) versionTexturas_ = textureManager_->version();
+}
+
 void MeshRenderer::setLuces(const LightData* luces, int lucesCount,
                             const float* globalAmbient) {
     // El ambiente global puede no venir (el contexto de frame lo deja en
@@ -98,12 +115,30 @@ void MeshRenderer::aplicarLuces() {
     // Los seters de ShaderProgram no hacen glUseProgram: sin este use() los
     // uniforms de luz se descartarian (no hay programa activo al venir desde
     // setLuces/prepararLucesFrame antes de dibujar).
-    if (shader_) shader_->use();
+    if (!shader_) return;
+    shader_->use();
+    subirLuces(*shader_);
+}
+
+void MeshRenderer::aplicarEntorno(ShaderProgram& programa) {
+    programa.use();
+    subirLuces(programa);
+    Rendering::UniformsSombras::configurarSamplers(programa);
+    Rendering::UniformsSombras::subir(programa, sombras_);
+    programa.setInt("uFogEnabled", nieblaActiva_ ? 1 : 0);
+    programa.setVec3("uFogColor",
+                     glm::vec3(nieblaColor_[0], nieblaColor_[1], nieblaColor_[2]));
+    programa.setFloat("uFogStart", nieblaInicio_);
+    programa.setFloat("uFogEnd", nieblaFin_);
+    if (backend_) Rendering::UniformsSombras::enlazarTexturas(*backend_, sombras_);
+}
+
+void MeshRenderer::subirLuces(ShaderProgram& programa) const {
     const int count =
         std::min(LightSystem::kMaxLights, static_cast<int>(luces_.size()));
 
-    shader_->setInt("uLightCount", count);
-    shader_->setVec3("uGlobalAmbient",
+    programa.setInt("uLightCount", count);
+    programa.setVec3("uGlobalAmbient",
                      glm::vec3(globalAmbient_[0], globalAmbient_[1],
                                globalAmbient_[2]));
 
@@ -112,30 +147,30 @@ void MeshRenderer::aplicarLuces() {
         char name[32];
 
         std::snprintf(name, sizeof(name), "uLightTypes[%d]", i);
-        shader_->setInt(name, l.type);
+        programa.setInt(name, l.type);
         std::snprintf(name, sizeof(name), "uLightWorldPos[%d]", i);
-        shader_->setVec3(name, glm::vec3(l.worldPos[0], l.worldPos[1],
+        programa.setVec3(name, glm::vec3(l.worldPos[0], l.worldPos[1],
                                          l.worldPos[2]));
         std::snprintf(name, sizeof(name), "uLightDir[%d]", i);
-        shader_->setVec3(name, glm::vec3(l.direction[0], l.direction[1],
+        programa.setVec3(name, glm::vec3(l.direction[0], l.direction[1],
                                          l.direction[2]));
         std::snprintf(name, sizeof(name), "uLightAmbient[%d]", i);
-        shader_->setVec3(name, glm::vec3(l.ambient[0], l.ambient[1],
+        programa.setVec3(name, glm::vec3(l.ambient[0], l.ambient[1],
                                          l.ambient[2]));
         std::snprintf(name, sizeof(name), "uLightDiffuse[%d]", i);
-        shader_->setVec3(name, glm::vec3(l.diffuse[0], l.diffuse[1],
+        programa.setVec3(name, glm::vec3(l.diffuse[0], l.diffuse[1],
                                          l.diffuse[2]));
         std::snprintf(name, sizeof(name), "uLightSpecular[%d]", i);
-        shader_->setVec3(name, glm::vec3(l.specular[0], l.specular[1],
+        programa.setVec3(name, glm::vec3(l.specular[0], l.specular[1],
                                          l.specular[2]));
         std::snprintf(name, sizeof(name), "uLightConstant[%d]", i);
-        shader_->setFloat(name, l.constant);
+        programa.setFloat(name, l.constant);
         std::snprintf(name, sizeof(name), "uLightLinear[%d]", i);
-        shader_->setFloat(name, l.linear);
+        programa.setFloat(name, l.linear);
         std::snprintf(name, sizeof(name), "uLightQuadratic[%d]", i);
-        shader_->setFloat(name, l.quadratic);
+        programa.setFloat(name, l.quadratic);
         std::snprintf(name, sizeof(name), "uSpotCutoffCos[%d]", i);
-        shader_->setFloat(
+        programa.setFloat(
             name, std::cos(l.spotCutoffDegrees * 3.14159265358979f / 180.f));
     }
 }
@@ -178,14 +213,19 @@ void MeshRenderer::aplicarSombras() {
 
 void MeshRenderer::aplicarMaterial(GameObject* objeto, const IMaterial* material) {
     if (material) {
+        const float* uvS = material->getUvScale();
+        const float* uvO = material->getUvOffset();
+        const float uvTransform[4] = {uvS[0], uvS[1], uvO[0], uvO[1]};
         shader_->setVec4("uMaterialAmbient", material->getAmbient());
         shader_->setVec4("uMaterialDiffuse", material->getDiffuse());
         shader_->setVec4("uMaterialSpecular", material->getSpecular());
         shader_->setVec4("uMaterialEmission", material->getEmission());
         shader_->setFloat("uMaterialShininess", material->getShininess());
+        shader_->setVec4("uMaterialUvTransform", uvTransform);
         return;
     }
 
+    const float uvIdentidad[4] = {1.f, 1.f, 0.f, 0.f};
     if (objeto) {
         if (Color* color = objeto->getComponent<Color>()) {
             // El pipeline inmediato solo seteaba GL_DIFFUSE al color; el resto
@@ -199,6 +239,7 @@ void MeshRenderer::aplicarMaterial(GameObject* objeto, const IMaterial* material
             shader_->setVec4("uMaterialSpecular", specular);
             shader_->setVec4("uMaterialEmission", emission);
             shader_->setFloat("uMaterialShininess", 0.f);
+            shader_->setVec4("uMaterialUvTransform", uvIdentidad);
             return;
         }
     }
@@ -210,21 +251,28 @@ void MeshRenderer::aplicarMaterial(GameObject* objeto, const IMaterial* material
     shader_->setVec4("uMaterialSpecular", defaults.getSpecular());
     shader_->setVec4("uMaterialEmission", defaults.getEmission());
     shader_->setFloat("uMaterialShininess", defaults.getShininess());
+    shader_->setVec4("uMaterialUvTransform", uvIdentidad);
 }
 
 bool MeshRenderer::enlazarSlotTextura(const std::string& path, int unit,
                                       const char* samplerUniform) {
-    if (path.empty() || texturasFallidas_.count(path) != 0) return false;
+    if (path.empty() || !textureManager_) return false;
+    if (textureManager_->version() != versionTexturas_) {
+        purgarTexturasExpiradas();
+    }
+    if (texturasFallidas_.count(path) != 0) return false;
     try {
         std::shared_ptr<const Image> image = textureManager_->getTexture(path);
-        auto it = gpuTexturas_.find(image.get());
+        const std::uint64_t idImg = image->idInstancia;
+        auto it = gpuTexturas_.find(idImg);
         if (it == gpuTexturas_.end()) {
             if (!backend_) return false;
             auto gpu = std::make_unique<TextureGL>(*backend_);
-            gpu->upload(*image);
-            it = gpuTexturas_.emplace(image.get(), std::move(gpu)).first;
+            gpu->upload(*image, Rendering::Backend::TextureFilter::Linear, false,
+                        true);
+            it = gpuTexturas_.emplace(idImg, TexturaCache{std::move(gpu), image}).first;
         }
-        it->second->bindUnit(unit);
+        it->second.tex->bindUnit(unit);
         shader_->setInt(samplerUniform, unit);
         return true;
     } catch (const std::exception& e) {

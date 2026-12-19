@@ -54,6 +54,12 @@ EditorInput::EditorInput(GameScene* escena, ApplicationStateMachine* maquina,
     instancia = this;
 }
 
+EditorInput::~EditorInput() {
+    if (instancia == this) {
+        instancia = nullptr;
+    }
+}
+
 void EditorInput::registrarCallbacks(GLFWwindow* window) {
     glfwSetKeyCallback(window, EditorInput::teclado_callback);
     glfwSetCursorPosCallback(window, EditorInput::mouse_callback);
@@ -145,22 +151,35 @@ void EditorInput::aplicarModoCursor(GLFWwindow* window) {
     const bool enEditor = dentroDelEditor();
     if (juego || !enEditor) {
         mouseDerechoParaNavegar = false;
+        clicDerechoEnViewport_ = false;
+        arrastreDerechoAcumulado_ = 0.0f;
         orbitando = false;
         cursorOcultoPorC = false;
         limpiarMovimientoCamara();
     }
+    if (juego && !scene->isSimulacionPausada()) {
+        GLFWgamepadstate gp{};
+        if (glfwGetGamepadState(GLFW_JOYSTICK_1, &gp) == GLFW_TRUE) {
+            scene->registrarGamepadScript(gp.buttons, 15, gp.axes, 6);
+        }
+    }
     const bool interfazVisible = scene->isEditorActivo();
-    const bool ocultar = !juego && enEditor &&
-                         (mouseDerechoParaNavegar ||
-                          (!interfazVisible && cursorOcultoPorC));
+    const bool bloquearEnJuego =
+        juego && !scene->isSimulacionPausada() &&
+        scene->cursorBloqueadoPorScripts();
+    const bool ocultar = bloquearEnJuego ||
+                         (!juego && enEditor &&
+                          (mouseDerechoParaNavegar ||
+                           (!interfazVisible && cursorOcultoPorC)));
     const int modo = ocultar ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL;
     if (glfwGetInputMode(window, GLFW_CURSOR) != modo) {
         glfwSetInputMode(window, GLFW_CURSOR, modo);
         // Al atrapar/soltar el cursor (GLFW_CURSOR_DISABLED mueve el cursor
         // virtual al centro pero el OS queda donde estaba) se descarta el
-        // delta acumulado del look.
+        // delta acumulado del look y el de los scripts.
         firstTimeMouseX = true;
         firstTimeMouseY = true;
+        scene->descartarDeltaMouseScript();
     }
 }
 
@@ -215,7 +234,7 @@ void EditorInput::aplicarMovimiento(float deltaTime) {
     // podia volar por la escena sin "esconder" el editor.
     if (scene->isEditorActivo() && !mouseDerechoParaNavegar) return;
 
-    CameraComponent* camara = scene->getActiveCamera();
+    CameraComponent* camara = scene->getViewportCamera();
     if (!camara) return;
 
     // Vector de direccion combinado [derecha, arriba, adelante] a partir de la
@@ -227,11 +246,22 @@ void EditorInput::aplicarMovimiento(float deltaTime) {
     float x = 0.f, y = 0.f, z = 0.f;
     if (teclaDerecha) x += 1.0f;
     if (teclaIzquierda) x -= 1.0f;
-    if (teclaArriba) y += 1.0f;
-    if (teclaAbajo) y -= 1.0f;
-    if (teclaAdelante) z += 1.0f;
-    if (teclaAtras) z -= 1.0f;
+    const bool es2D =
+        scene->getDimensionProyecto() == DimensionProyecto::DosD;
+    if (es2D) {
+        // En 2D (plano XY con camara ortografica): W/S desplazan en +Y/-Y en
+        // lugar de empujar la camara por Z (que cruzaba z=0 y dejaba todos los
+        // sprites/tilemaps detras del plano cercano).
+        if (teclaAdelante || teclaArriba) y += 1.0f;
+        if (teclaAtras || teclaAbajo) y -= 1.0f;
+    } else {
+        if (teclaArriba) y += 1.0f;
+        if (teclaAbajo) y -= 1.0f;
+        if (teclaAdelante) z += 1.0f;
+        if (teclaAtras) z -= 1.0f;
+    }
     if (x == 0.f && y == 0.f && z == 0.f) return;
+    if (mouseDerechoParaNavegar) clicDerechoEnViewport_ = false;
 
     const float modulo =
         std::sqrt(x * x + y * y + z * z);

@@ -17,63 +17,39 @@ endif()
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 
 # --- Core (submodulo) --------------------------------------------------------
-# El editor consume el motor como libreria pura (sin fuentes/ejecutable editor).
-set(FUNSHI_BUILD_EDITOR OFF CACHE BOOL "Core: sin fuentes de editor" FORCE)
+# El editor consume el motor como biblioteca: el nucleo aporta todo el codigo
+# compartido y las fabricas de backend; esta aplicacion solo aporta el punto de
+# entrada y la implementacion ImGui de la API grafica elegida.
+set(FUNSHI_BUILD_EDITOR OFF CACHE BOOL "Core: sin ejecutable propio" FORCE)
 set(BUILD_RUNTIME OFF CACHE BOOL "Core: no modo runtime-only" FORCE)
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../third_party/FunshiEngineCore/FunshiEngineC
-                 ${CMAKE_BINARY_DIR}/funshi_core)
 
-# --- Editor (fuentes propiedad del editor) -----------------------------------
-# F3-B (en progreso): las fuentes editor siguen fisicamente en el arbol de Core
-# (submodulo) para conservar includes relativos; se compilan AQUI como
-# ejecutable del editor enlazando funshi_engine (Core-only). Cuando se muevan
-# fisicamente a este repo, cambiar CORE_SRC_DIR -> SRC_DIR y ajustar includes.
-set(CORE_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/FunshiEngineCore/FunshiEngineC/src)
+# Ubicacion del nucleo. Por defecto es el submodulo; se puede override para
+# validar contra un arbol de Core en desarrollo.
+set(FUNSHI_CORE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/FunshiEngineCore/FunshiEngineC"
+    CACHE PATH "Raiz de FunshiEngineC (nucleo)")
+
+add_subdirectory(${FUNSHI_CORE_SOURCE_DIR} ${CMAKE_BINARY_DIR}/funshi_core)
+
+# --- Editor (punto de composicion) -------------------------------------------
 set(LOCAL_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
-file(GLOB_RECURSE _ED_GUI       CONFIGURE_DEPENDS ${CORE_SRC_DIR}/GUI/*.cpp)
-file(GLOB_RECURSE _ED_GUIMGR    CONFIGURE_DEPENDS ${CORE_SRC_DIR}/GUIManager/*.cpp)
-file(GLOB_RECURSE _ED_PROY      CONFIGURE_DEPENDS ${CORE_SRC_DIR}/Proyectos/*.cpp)
-file(GLOB_RECURSE _ED_EXPORT    CONFIGURE_DEPENDS ${CORE_SRC_DIR}/Exportador/*.cpp)
-file(GLOB_RECURSE _ED_INSP      CONFIGURE_DEPENDS ${CORE_SRC_DIR}/Inspeccion/*.cpp)
-file(GLOB_RECURSE _ED_STATES    CONFIGURE_DEPENDS ${CORE_SRC_DIR}/States/*.cpp)
-
-set(EDITOR_SOURCES
-    ${_ED_GUI} ${_ED_GUIMGR} ${_ED_PROY} ${_ED_EXPORT} ${_ED_INSP} ${_ED_STATES}
-    ${CORE_SRC_DIR}/Configuracion/EditorConfig.cpp
-    ${CORE_SRC_DIR}/Events/EditorEventBus.cpp
-    ${CORE_SRC_DIR}/Input/EditorInput.cpp
-    ${CORE_SRC_DIR}/FileManager/PortapapelesSistema.cpp
-    ${CORE_SRC_DIR}/FileManager/ReceptorDropGlfw.cpp
-    ${CORE_SRC_DIR}/Herramientas/IconosGUI/CatalogoIconos.cpp
-    ${CORE_SRC_DIR}/Herramientas/IconosGUI/IconosGUI.cpp
-    ${CORE_SRC_DIR}/Herramientas/IconosGUI/ReglaIconoCatalogo.cpp
-    ${CORE_SRC_DIR}/Scenes/GizmoController.cpp
-    ${CORE_SRC_DIR}/main.cpp
-)
-
-# ImGuizmo vive fuera de src/.
-file(GLOB IMGUIZMO_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ImGuizmo/*.cpp)
-file(GLOB IMGUIZMO_HEADERS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ImGuizmo/*.h)
-
-# Backend ImGui OpenGL3 (del snapshot editor) para renderizar la UI del editor.
-# Nota: pertenece a la variante grafica; se mantiene aqui como puente.
-set(EDITOR_IMGUI_BACKEND)
-if(EXISTS ${LOCAL_SRC_DIR}/ImGui/imgui_impl_opengl3.cpp)
-    list(APPEND EDITOR_IMGUI_BACKEND ${LOCAL_SRC_DIR}/ImGui/imgui_impl_opengl3.cpp)
+# El backend ImGui concreto (OpenGL3) vive en la variante, nunca en el nucleo.
+set(_EDITOR_IMGUI_BACKEND ${LOCAL_SRC_DIR}/ImGui/imgui_impl_opengl3.cpp)
+set(_EDITOR_IMGUI_BACKEND_SOURCES)
+if(EXISTS ${_EDITOR_IMGUI_BACKEND})
+    list(APPEND _EDITOR_IMGUI_BACKEND_SOURCES ${_EDITOR_IMGUI_BACKEND})
 endif()
 
 add_executable(FunshiEngineEditor
-    ${EDITOR_SOURCES}
-    ${IMGUIZMO_SOURCES}
-    ${IMGUIZMO_HEADERS}
-    ${EDITOR_IMGUI_BACKEND})
+    ${LOCAL_SRC_DIR}/main.cpp
+    ${_EDITOR_IMGUI_BACKEND_SOURCES})
 
 target_link_libraries(FunshiEngineEditor PRIVATE funshi_engine)
 target_include_directories(FunshiEngineEditor PRIVATE
-    ${CORE_SRC_DIR}
+    ${FUNSHI_CORE_SOURCE_DIR}/src
     ${LOCAL_SRC_DIR}
     ${LOCAL_SRC_DIR}/ImGui
+    ${CMAKE_CURRENT_SOURCE_DIR}/External
     ${CMAKE_CURRENT_SOURCE_DIR}/ImGuizmo)
 
 set_target_properties(FunshiEngineEditor PROPERTIES OUTPUT_NAME "FunshiEngineGL")
@@ -93,4 +69,4 @@ if(WIN32)
 endif()
 set_target_properties(FunshiEngineEditor PROPERTIES WIN32_EXECUTABLE TRUE)
 
-message(STATUS "Editor: compila fuentes editor enlazando funshi_engine (Core-only, FUNSHI_BUILD_EDITOR=OFF)")
+message(STATUS "Editor: punto de entrada sobre funshi_engine (Core + API inyectada)")

@@ -19,6 +19,7 @@
 #include "UIRenderer.h"
 
 #include "../../Assets/Imagenes/TextureManager.h"
+#include "../../UI/EstiloWidgetUI.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -28,12 +29,9 @@
 
 namespace {
 
-// Margen interior de los widgets con texto (en pixeles).
-constexpr float kMargenTexto = 2.0f;
+using EstiloWidgetUI::kMargenTexto;
 // Redondeo de los rectangulos (en pixeles).
 constexpr float kRedondeo = 2.0f;
-// Cuanto se aclara el boton que tiene el raton encima.
-constexpr float kClaroHover = 0.25f;
 
 // Convierte un color 0..1 al color empaquetado de ImGui.
 ImU32 colorU32(const ColorUI& color) {
@@ -116,8 +114,10 @@ ImTextureID UIRenderer::texturaDe(const std::string& ruta) {
 }
 
 void UIRenderer::dibujar(const LienzoUI& lienzo, const SistemaUI& sistema,
-                          ImDrawList* dibujo) {
+                          ImDrawList* dibujo, float origenX, float origenY,
+                          float escala) {
     if (dibujo == nullptr) return;
+    if (escala <= 0.0f) escala = 1.0f;
 
     const std::vector<WidgetUI>& widgets = lienzo.widgets();
     const std::vector<RectUI>& rectangulos = lienzo.rectangulos();
@@ -129,14 +129,19 @@ void UIRenderer::dibujar(const LienzoUI& lienzo, const SistemaUI& sistema,
         const WidgetUI& widget = widgets[i];
         if (!widget.visible) continue;
 
-        const RectUI& rect = rectangulos[i];
+        const RectUI& rectOrig = rectangulos[i];
+        RectUI rect;
+        rect.x = origenX + rectOrig.x * escala;
+        rect.y = origenY + rectOrig.y * escala;
+        rect.ancho = rectOrig.ancho * escala;
+        rect.alto = rectOrig.alto * escala;
         const ImVec2 minimo(rect.x, rect.y);
         const ImVec2 maximo(rect.x + rect.ancho, rect.y + rect.alto);
 
         switch (widget.tipo) {
         case TipoWidgetUI::Panel: {
             dibujo->AddRectFilled(minimo, maximo, colorU32(widget.color),
-                                  kRedondeo);
+                                  kRedondeo * escala);
             break;
         }
         case TipoWidgetUI::Imagen: {
@@ -152,33 +157,63 @@ void UIRenderer::dibujar(const LienzoUI& lienzo, const SistemaUI& sistema,
         }
         case TipoWidgetUI::Etiqueta: {
             if (widget.texto.empty()) break;
-            const float tamano = tamanoTextoEfectivo(widget);
-            const ImVec2 posicion(rect.x + kMargenTexto,
-                                  rect.y + kMargenTexto);
-            dibujo->AddText(fuente, tamano, posicion, colorU32(widget.colorTexto),
-                            widget.texto.c_str());
-            break;
-        }
-        case TipoWidgetUI::Boton: {
-            ColorUI fondo = widget.color;
-            if (sistema.sobreIndice(i)) {
-                fondo.r = std::min(1.0f, fondo.r + kClaroHover);
-                fondo.g = std::min(1.0f, fondo.g + kClaroHover);
-                fondo.b = std::min(1.0f, fondo.b + kClaroHover);
-            }
-            dibujo->AddRectFilled(minimo, maximo, colorU32(fondo), kRedondeo);
-            if (widget.texto.empty()) break;
-            const float tamano = tamanoTextoEfectivo(widget);
+            const float tamano = std::max(6.0f, tamanoTextoEfectivo(widget) * escala);
+            const float margen = kMargenTexto * escala;
+            const float wrapAncho =
+                widget.ajustarLinea ? std::max(1.0f, rect.ancho - 2.0f * margen) : 0.0f;
             const ImVec2 medidas =
-                fuente ? fuente->CalcTextSizeA(tamano, FLT_MAX, 0.0f,
+                fuente ? fuente->CalcTextSizeA(tamano, FLT_MAX, wrapAncho,
                                                widget.texto.c_str(), nullptr,
                                                nullptr)
                        : ImVec2(0.0f, 0.0f);
-            const ImVec2 posicion(
-                rect.x + (rect.ancho - medidas.x) * 0.5f,
-                rect.y + (rect.alto - medidas.y) * 0.5f);
+            float posX = rect.x + margen;
+            if (widget.alineacionTexto == AlineacionTextoUI::Centro) {
+                posX = rect.x + (rect.ancho - medidas.x) * 0.5f;
+            } else if (widget.alineacionTexto == AlineacionTextoUI::Derecha) {
+                posX = rect.x + rect.ancho - margen - medidas.x;
+            }
+            const float posY = widget.centrarVertical
+                                   ? rect.y + (rect.alto - medidas.y) * 0.5f
+                                   : rect.y + margen;
+            const ImVec2 posicion(posX, posY);
             dibujo->AddText(fuente, tamano, posicion, colorU32(widget.colorTexto),
-                            widget.texto.c_str());
+                            widget.texto.c_str(), nullptr, wrapAncho);
+            break;
+        }
+        case TipoWidgetUI::Boton: {
+            const ColorUI fondo = EstiloWidgetUI::fondoBoton(
+                widget, sistema.sobreIndice(i), sistema.pulsadoIndice(i));
+            const ImTextureID texturaBoton = widget.rutaTextura.empty()
+                                                 ? ImTextureID_Invalid
+                                                 : texturaDe(widget.rutaTextura);
+            if (texturaBoton != ImTextureID_Invalid) {
+                // Con imagen, el color del estado la tine.
+                dibujo->AddImage(ImTextureRef(texturaBoton), minimo, maximo,
+                                 ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f),
+                                 colorU32(fondo));
+            } else {
+                dibujo->AddRectFilled(minimo, maximo, colorU32(fondo),
+                                      kRedondeo * escala);
+            }
+            if (widget.texto.empty()) break;
+            const float tamano = std::max(6.0f, tamanoTextoEfectivo(widget) * escala);
+            const float margen = kMargenTexto * escala;
+            const float wrapAncho =
+                widget.ajustarLinea ? std::max(1.0f, rect.ancho - 2.0f * margen) : 0.0f;
+            const ImVec2 medidas =
+                fuente ? fuente->CalcTextSizeA(tamano, FLT_MAX, wrapAncho,
+                                               widget.texto.c_str(), nullptr,
+                                               nullptr)
+                       : ImVec2(0.0f, 0.0f);
+            float posX = rect.x + (rect.ancho - medidas.x) * 0.5f;
+            if (widget.alineacionTexto == AlineacionTextoUI::Izquierda && widget.ajustarLinea) {
+                posX = rect.x + margen;
+            } else if (widget.alineacionTexto == AlineacionTextoUI::Derecha) {
+                posX = rect.x + rect.ancho - margen - medidas.x;
+            }
+            const ImVec2 posicion(posX, rect.y + (rect.alto - medidas.y) * 0.5f);
+            dibujo->AddText(fuente, tamano, posicion, colorU32(widget.colorTexto),
+                            widget.texto.c_str(), nullptr, wrapAncho);
             break;
         }
         default:

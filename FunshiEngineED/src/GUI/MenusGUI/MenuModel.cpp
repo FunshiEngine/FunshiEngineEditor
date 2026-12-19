@@ -81,6 +81,18 @@ void MenuModel::setDimensionProyecto(DimensionProyecto dimension) {
     dimensionProyecto = dimension;
 }
 
+const std::string& MenuModel::getUbicacionCrearProyecto() const noexcept {
+    return ubicacionCrearProyecto;
+}
+
+void MenuModel::setUbicacionCrearProyecto(const std::string& ubicacion) {
+    ubicacionCrearProyecto = ubicacion;
+}
+
+void MenuModel::limpiarUbicacionCrearProyecto() noexcept {
+    ubicacionCrearProyecto.clear();
+}
+
 const std::string& MenuModel::getNombreProyecto() const noexcept {
     return nombreProyecto;
 }
@@ -96,6 +108,22 @@ const std::vector<std::string>& MenuModel::getProyectosDisponibles() const noexc
 
 void MenuModel::setProyectosDisponibles(const std::vector<std::string>& proyectos) {
     proyectosDisponibles = proyectos;
+}
+
+const std::vector<std::string>& MenuModel::getProyectosRecientes() const noexcept {
+    return proyectosRecientes;
+}
+
+void MenuModel::setProyectosRecientes(const std::vector<std::string>& proyectos) {
+    proyectosRecientes = proyectos;
+}
+
+const std::string& MenuModel::getUltimoProyectoCreado() const noexcept {
+    return ultimoProyectoCreado;
+}
+
+void MenuModel::setUltimoProyectoCreado(const std::string& nombre) {
+    ultimoProyectoCreado = nombre;
 }
 
 bool MenuModel::existeProyecto(const std::string& nombre) const {
@@ -138,11 +166,24 @@ void MenuModel::setProyectoAEliminar(const std::string& nombre) {
 
 void MenuModel::limpiarProyectoAEliminar() noexcept { proyectoAEliminar.clear(); }
 
+const std::string& MenuModel::getProyectoADesvincular() const noexcept {
+    return proyectoADesvincular;
+}
+
+void MenuModel::setProyectoADesvincular(const std::string& nombre) {
+    proyectoADesvincular = nombre;
+}
+
+void MenuModel::limpiarProyectoADesvincular() noexcept { proyectoADesvincular.clear(); }
+
 const MenuModel::PedidoImportar& MenuModel::getImportacion() const noexcept { return importacion; }
 
-void MenuModel::pedirImportacion(const std::string& carpeta, const std::string& nombre) {
+void MenuModel::pedirImportacion(const std::string& carpeta, const std::string& nombre,
+                                 bool copiar, const std::string& destinoPadre) {
     importacion.carpeta = carpeta;
     importacion.nombre = nombre;
+    importacion.copiar = copiar;
+    importacion.destinoPadre = destinoPadre;
     resultadoImportacion = ResultadoImportar{};  // el mensaje viejo ya no aplica
 }
 
@@ -207,6 +248,15 @@ void MenuModel::setVolumenMaestro(float volumen) {
     }
 }
 
+float MenuModel::getEscalaInterfaz() const noexcept { return escalaInterfaz; }
+
+void MenuModel::setEscalaInterfaz(float escala) {
+    if (escala == 0.0f || (escala >= 0.5f && escala <= 4.0f)) {
+        escalaInterfaz = escala;
+        if (onCampoCambio) onCampoCambio(Campo::EscalaInterfaz);
+    }
+}
+
 const Apariencia& MenuModel::getApariencia() const noexcept {
     return apariencia;
 }
@@ -220,6 +270,50 @@ void MenuModel::setApariencia(const Apariencia& valor) {
     if (onCampoCambio) onCampoCambio(Campo::Apariencia);
 }
 
+const MapaAtajosEditor& MenuModel::getAtajosEditor() const noexcept {
+    return perfilesAtajos.global3D;
+}
+
+void MenuModel::setAtajosEditor(const MapaAtajosEditor& valor) {
+    if (perfilesAtajos.global3D == valor) return;
+    perfilesAtajos.global3D = valor;
+    if (onCampoCambio) onCampoCambio(Campo::AtajosEditor);
+}
+
+const GestorPerfilesAtajosEditor& MenuModel::getPerfilesAtajos() const noexcept {
+    return perfilesAtajos;
+}
+
+void MenuModel::setPerfilesAtajos(const GestorPerfilesAtajosEditor& valor) {
+    if (perfilesAtajos == valor) return;
+    perfilesAtajos = valor;
+    if (onCampoCambio) onCampoCambio(Campo::AtajosEditor);
+}
+
+void MenuModel::setDimensionesProyectos(
+    std::map<std::string, DimensionProyecto> dims) {
+    dimensionesProyectos = std::move(dims);
+}
+
+DimensionProyecto MenuModel::getDimensionDeProyecto(
+    const std::string& nombre) const noexcept {
+    const auto it = dimensionesProyectos.find(nombre);
+    if (it != dimensionesProyectos.end()) return it->second;
+    if (nombre == nombreProyecto) return dimensionProyecto;
+    return DimensionProyecto::TresD;
+}
+
+void MenuModel::setRutasProyectos(std::map<std::string, std::string> rutas) {
+    rutasProyectos = std::move(rutas);
+}
+
+const std::string& MenuModel::getRutaDeProyecto(
+    const std::string& nombre) const noexcept {
+    static const std::string kVacia;
+    const auto it = rutasProyectos.find(nombre);
+    return it != rutasProyectos.end() ? it->second : kVacia;
+}
+
 void MenuModel::restablecerConfiguracion() {
     // Valores de fabrica de las opciones del menu. El nombre del proyecto NO se
     // toca: define la carpeta/proyecto (src<Nombre> + Memory) y un reset aqui
@@ -228,7 +322,9 @@ void MenuModel::restablecerConfiguracion() {
     sensibilidadCamara = 0.15f;
     sensibilidadMovimientoCamara = 1.0f;
     volumenMaestro = 1.0f;
+    escalaInterfaz = 0.0f;
     apariencia.restablecer();
+    perfilesAtajos.restablecer();
     if (onCampoCambio) onCampoCambio(Campo::Reiniciar);
 }
 

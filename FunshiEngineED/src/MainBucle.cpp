@@ -17,6 +17,9 @@
     SPDX-License-Identifier: Apache-2.0
 */
 #include "MainDetalle.h"
+#include "GUI/Tema/Escala.h"
+#include "Hilos/MotorHilos.h"
+#include <algorithm>
 
 // Bucle principal del editor.
 void ejecutarBucle(ContextoEditor& c) {
@@ -59,10 +62,10 @@ void ejecutarBucle(ContextoEditor& c) {
         Time::limitFPS(FPS);
         deltaTime = Time::getDeltaTime();
 
-        // Movimiento contino de la camara desde la maquina de estado de
-        // teclas (diagonales W+A, W+D, ... normalizadas a la misma velocidad
-        // que un solo eje).
-        input->aplicarMovimiento(deltaTime);
+        // Movimiento continuo de la camara solo cuando el espacio activo es Escena.
+        if (managerOfGUI->espacioActivo() == EspacioTrabajoEditor::Escena) {
+            input->aplicarMovimiento(deltaTime);
+        }
 
         // La apariencia se aplica por eventos (EditorEventBus/AparienciaCambio)
         // cuando el usuario la cambia en Opciones; ya no se relee el menu y se
@@ -76,6 +79,12 @@ void ejecutarBucle(ContextoEditor& c) {
         scene->setStart(orquestadorDeGUI.enSimulacion());
         scene->setModoJuego(orquestadorDeGUI.enModoJuego());
         scene->setSimulacionPausada(orquestadorDeGUI.simulacionPausada());
+        if (orquestadorDeGUI.consumirSolicitudOcultarEditor()) {
+            if (managerOfGUI->espacioActivo() != EspacioTrabajoEditor::Escena) {
+                managerOfGUI->setEspacioActivo(EspacioTrabajoEditor::Escena);
+            }
+            scene->setMenuActivo(false);
+        }
         input->aplicarModoCursor(window);
         if (orquestadorDeGUI.consumirSolicitudReset())
             scene->solicitarResetSimulacion();
@@ -100,8 +109,11 @@ void ejecutarBucle(ContextoEditor& c) {
         // (setClearColor). El backend lo limpia y queda el default framebuffer
         // listo para ImGui y la pasada de la escena. El color sale del perfil
         // de apariencia de la escena, el mismo que usa el juego exportado.
-        FondoEscena::limpiar(Rendering::Backend::activeBackend(),
-                             scene->getApariencia());
+        {
+            float fondo[3];
+            scene->colorFondo(fondo);
+            FondoEscena::limpiar(Rendering::Backend::activeBackend(), fondo);
+        }
 
             // El frame del renderer solo si el backend arranco: con
             // ImGui_ImplOpenGL3_Init() fallido no hay backend data y en Release
@@ -109,11 +121,16 @@ void ejecutarBucle(ContextoEditor& c) {
             if (imguiGl3Listo)
                 ImGui_ImplOpenGL3_NewFrame();
             ImGui_ImplGlfw_NewFrame();
+            // Escala nueva (otro monitor u Opciones): el estilo se rearma fuera
+            // del frame, antes de NewFrame.
+            if (EscalaInterfaz::tomarCambio()) TemaEditor::reaplicarEstilo();
             ImGui::NewFrame();
 
             // Carga diferida de imgui.ini: DESPUÉS de NewFrame para que g.Windows
             // contenga las ventanas del nuevo proyecto (con stateGUI restaurado).
             gestor.procesarCargaIniDiferida();
+            // ConfiguracionProyecto.json y Escenas.json pueden cambiar fuera del editor.
+            gestor.revisarArchivosExternosProyecto(deltaTime);
 
             //Obtenemos El tam del Frame De La ventana en X y Y
             glfwGetFramebufferSize(window, &ventanaWidthEjeX, &ventanaHeightEjeY);     
@@ -143,6 +160,7 @@ void ejecutarBucle(ContextoEditor& c) {
                     // panel "ShowFolder" (que se auto-oculta sin seleccion).
                     // Al salir, la config recoge el estado real y lo persiste.
                     managerOfGUI->setEstadoVentana(WindowNames::BrowseFile, true);
+                    gestor.enfocarVistaEscenaAlEntrar();
                     // Actualizar proyecto actual en el menu bar para exportación
                     gestor.reflejarProyectoEnMenuBar();
                     // Se descarta el delta de look acumulado del clic en
@@ -170,6 +188,7 @@ void ejecutarBucle(ContextoEditor& c) {
                 orquestadorDeGUI.menuDebeEstarVisible();
             if (menuDebeEstarAbierto != menuReflejadoEnFachada) {
                 mainMenu->SetMenuActivo(menuDebeEstarAbierto);
+                if (menuDebeEstarAbierto) mainMenu->invalidarCacheProyectos();
                 menuReflejadoEnFachada = menuDebeEstarAbierto;
             }
 
@@ -189,9 +208,9 @@ void ejecutarBucle(ContextoEditor& c) {
             gestor.importarProyectoDesdeMenu();
 
             if (mainMenu->ConsultarMenu()) {
-                // Refresca el listado de proyectos (carpetas de FunshiEngine-DATA):
-                // recoge proyectos creados/borrados mientras el menu esta abierto.
-                mainMenu->actualizarProyectos();
+                // Refresco acotado por tiempo y mtime para no escanear disco ni
+                // parsear JSON en cada frame mientras el menu esta visible.
+                mainMenu->refrescarProyectosSiCorresponde();
                 mainMenu->Renderizar();             // la vista dibuja la vista activa del modelo
             }
 
@@ -202,7 +221,8 @@ void ejecutarBucle(ContextoEditor& c) {
 
             // Estado actual de los paneles para las casillas del menu
             // "Ventanas" (incluye cierres con 'X' del frame anterior).
-            managerOfGUI->sincronizarVentanasMenu();
+            managerOfGUI->sincronizarVentanasMenu(
+                scene->getVentanaCamarasAbierta());
 
             // Guardado diferido de la config general: los cambios en vivo de
             // Opciones (apariencia/idioma/sensibilidades) quedaron encolados por
@@ -212,30 +232,72 @@ void ejecutarBucle(ContextoEditor& c) {
             editorConfig.volcarGuardadoGeneral();
 
             if (sceneRunning) {
-                ImGui::PushStyleVar(
-                    ImGuiStyleVar_Alpha,
-                    scene->isEditorGUIVisible() ? 1.0f : 0.0f);
-                managerOfGUI->getDockSpaceGUI()->printGUI();
-                ImGui::BeginDisabled(scene->isModoJuego() ||
-                                     !scene->isEditorGUIVisible());
-                treeFilesInterface->printGUI();
-                contentFolderInterface->printGUI();
-                ImGui::EndDisabled();
-                ImGui::PopStyleVar();
-                scene->gameScene();
-                // Paneles que aportan los mods cargados: cada uno es una
-                // ventana propia que el motor dibuja alrededor del callback
-                // que entrego el mod.
-                managerOfGUI->getPanelesModsGUI()->printGUI();
-                managerOfGUI->getDockSpaceGUI()->repararVentanasFlotantes();
+                // En modo juego siempre volvemos al espacio Escena.
+                if (scene->isModoJuego() &&
+                    managerOfGUI->espacioActivo() != EspacioTrabajoEditor::Escena) {
+                    managerOfGUI->setEspacioActivo(EspacioTrabajoEditor::Escena);
+                }
+
+                // Atajos globales Ctrl+1 / Ctrl+2 / Ctrl+3 para cambiar de espacio.
+                const ImGuiIO& ioEspacio = ImGui::GetIO();
+                if (!scene->isModoJuego() && ioEspacio.KeyCtrl && !ioEspacio.WantTextInput) {
+                    if (ImGui::IsKeyPressed(ImGuiKey_1))
+                        managerOfGUI->setEspacioActivo(EspacioTrabajoEditor::Escena);
+                    else if (ImGui::IsKeyPressed(ImGuiKey_2))
+                        managerOfGUI->setEspacioActivo(EspacioTrabajoEditor::Animaciones);
+                    else if (ImGui::IsKeyPressed(ImGuiKey_3))
+                        managerOfGUI->setEspacioActivo(EspacioTrabajoEditor::Sprites);
+                }
+
+                const EspacioTrabajoEditor espacioActual =
+                    managerOfGUI->espacioActivo();
+                if (espacioActual == EspacioTrabajoEditor::Escena) {
+                    ImGui::PushStyleVar(
+                        ImGuiStyleVar_Alpha,
+                        scene->alphaEditorGUI());
+                    managerOfGUI->getDockSpaceGUI()->printGUI();
+                    ImGui::BeginDisabled(scene->isModoJuego() ||
+                                         !scene->isEditorGUIVisible());
+                    treeFilesInterface->printGUI();
+                    contentFolderInterface->printGUI();
+                    ImGui::EndDisabled();
+                    ImGui::PopStyleVar();
+                    scene->gameScene();
+                    // Paneles que aportan los mods cargados: cada uno es una
+                    // ventana propia que el motor dibuja alrededor del callback
+                    // que entrego el mod.
+                    managerOfGUI->getPanelesModsGUI()->printGUI();
+                    managerOfGUI->getDockSpaceGUI()->repararVentanasFlotantes();
+                    managerOfGUI->getDockSpaceGUI()
+                        ->aplicarRestauracionTabsSiPendiente();
+                    gestor.aplicarFocoVistaEscenaSiPendiente();
+                } else {
+                    // Espacios de trabajo a pantalla completa: ocultan el
+                    // DockSpace y paneles de Escena, dejando las franjas fijas
+                    // del editor (menu, herramientas, estado) y el editor
+                    // elegido ocupando el area libre del viewport.
+                    managerOfGUI->getMenuBarGUI()->printGUI();
+                    const ImGuiViewport* vp = ImGui::GetMainViewport();
+                    const float altoEspacio = std::max(100.0f, vp->WorkSize.y);
+                    if (espacioActual == EspacioTrabajoEditor::Animaciones) {
+                        managerOfGUI->getEditorAnimacionesGUI()
+                            ->renderizarPantallaCompleta(
+                                vp->WorkPos.x, vp->WorkPos.y, vp->WorkSize.x,
+                                altoEspacio);
+                    } else if (espacioActual == EspacioTrabajoEditor::Sprites) {
+                        managerOfGUI->getEditorSpritesGUI()
+                            ->renderizarPantallaCompleta(
+                                vp->WorkPos.x, vp->WorkPos.y, vp->WorkSize.x,
+                                altoEspacio);
+                    }
+                }
             }
             // El estado abierto/cerrado del menu de inicio lo gobierna el
             // modelo del paquete MenuGUI (MenuModel), no un bool suelto de main.
 
-        // Sidebar de radio de orbita (editor oculto + clic derecho): es una
-        // ayuda de navegacion del editor, no una superposicion del Juego. La
-        // dibuja la GUI con el estado que entrega el input.
-        if (!scene->isModoJuego())
+        // Sidebar de radio de orbita (editor oculto + clic derecho): solo en Escena.
+        if (!scene->isModoJuego() &&
+            managerOfGUI->espacioActivo() == EspacioTrabajoEditor::Escena)
             managerOfGUI->getSidebarOrbitaGUI()->dibujar(input->estadoOrbita());
 
         ImGui::Render();
@@ -278,7 +340,7 @@ int cerrarEditor(ContextoEditor& c) {
     // el gestor no toca nada con proyecto vacio. Con proyecto, guarda
     // escena + manifiesto + config del proyecto (misma rutina que Ctrl+S).
     scene->cerrarSimulacionAntesDeGuardar();
-    gestor.guardarProyectoCompleto();
+    gestor.guardarProyectoCompleto(/*forzarGuardarEscena=*/false);
 
     // Apagado ordenado de los scripts antes de salir: primero se liberan las
     // referencias globales JNI de las instancias y luego se apaga el JVM
@@ -287,19 +349,36 @@ int cerrarEditor(ContextoEditor& c) {
     scene->descargarScripts();
     ScriptRuntime::apagarScripts();
 
-    // Apagado del motor web (CefShutdown): despues de descargar las vistas
-    // (las libera GameScene) y antes de romper ImGui/GL. Sin CEF es no-op.
+    // Apagado de los mods antes de destruir escena, GUI e ImGui: cada mod
+    // recibe shutdown() mientras los recursos que pudo consultar siguen vivos.
+    CargadorMods::descargar(modsCargados);
+    FunshiMods::inyectarEscenaMods(nullptr);
+    FunshiMods::fijarContextoImGui(nullptr);
+
+    // Liberacion en orden inverso a la construccion mientras el contexto GL
+    // sigue activo: primero entrada, luego escena (renderer, audio, vigilante
+    // de cambios y vistas web) y por ultimo GUI (terminal PTY, exportador,
+    // vigilante de archivos e iconos).
+    delete input;
+    input = nullptr;
+
+    delete scene;
+    scene = nullptr;
+
+    delete managerOfGUI;
+    managerOfGUI = nullptr;
+    mainMenu = nullptr;
+    treeFilesInterface = nullptr;
+    contentFolderInterface = nullptr;
+
+    // Drenar y cerrar el pool compartido de tareas antes de apagar WebUI/GL.
+    MotorHilos::apagarCompartido();
+
+    // Apagado del motor web (CefShutdown): despues de destruir GameScene
+    // (que libera las vistas) y antes de cerrar ImGui y la ventana GL.
 #ifdef FUNSHI_CEF
     WebUIRuntime::apagar();
 #endif
-
-    // Apagado de los mods: cada uno recibe su shutdown() y despues se cierra
-    // su binario, en orden inverso al de carga. Va antes de romper ImGui: un
-    // mod puede soltar recursos de GUI en su shutdown.
-    CargadorMods::descargar(modsCargados);
-    // El contexto de ImGui deja de ser valido: se retira de la tabla de
-    // servicios antes de destruirlo.
-    FunshiMods::fijarContextoImGui(nullptr);
 
     // Shutdown solo con backend vivo: ImGui_ImplOpenGL3_Shutdown() desreferencia
     // el backend data y en Release no hay assert que lo frene.
@@ -307,6 +386,10 @@ int cerrarEditor(ContextoEditor& c) {
         ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
+
+    delete auxVentana;
+    auxVentana = nullptr;
+    window = nullptr;
 
     glfwTerminate();
 #if FUNSHI_ASAN_ACTIVO
